@@ -1,0 +1,757 @@
+import React, { useState } from 'react';
+import { Check, FileUp, Globe, Lock, Send, Trash2, X } from 'lucide-react';
+import { authorizedFetch, supabase } from '../../../lib/supabase';
+import { useAuth } from '../../../hooks/useAuth';
+import type { CompanySettings, MediaAsset, Patient, StaffProfile } from '../../../types/database';
+import { formatGhanaDateTime } from '../../../utils/healthcare';
+
+interface RecruitmentAppRow {
+  id: string;
+  application_reference: string;
+  applicant_name: string;
+  phone: string;
+  email: string | null;
+  profession: string;
+  qualifications: string;
+  experience_summary: string;
+  supporting_document_path: string | null;
+  status: string;
+  decision_reason: string | null;
+  created_at: string;
+}
+
+interface MediaModuleProps {
+  mediaAssets: MediaAsset[];
+  staff: StaffProfile[];
+  patients: Patient[];
+  onRefresh: () => void;
+  onNotify: (msg: string, type?: 'ok' | 'err') => void;
+}
+
+export const MediaManagementModule: React.FC<MediaModuleProps> = ({
+  mediaAssets,
+  staff,
+  patients,
+  onRefresh,
+  onNotify,
+}) => {
+  const { profile } = useAuth();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [mediaType, setMediaType] = useState<'staff_introduction' | 'service_demonstration'>('service_demonstration');
+  const [category, setCategory] = useState('Nursing Services');
+  const [staffId, setStaffId] = useState('');
+  const [involvesPatient, setInvolvesPatient] = useState(false);
+  const [consentPatientId, setConsentPatientId] = useState('');
+  const [consentSigner, setConsentSigner] = useState('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [thumbFile, setThumbFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleUploadMedia = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !videoFile) {
+      onNotify('Please select a video file to upload.', 'err');
+      return;
+    }
+
+    if (involvesPatient && (!consentPatientId || !consentSigner.trim())) {
+      onNotify('Patient media requires documented patient consent before upload.', 'err');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const videoPath = `videos/${Date.now()}_${videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error: vErr } = await supabase.storage.from('media-public').upload(videoPath, videoFile);
+      if (vErr) throw new Error(vErr.message);
+      const { data: vUrl } = supabase.storage.from('media-public').getPublicUrl(videoPath);
+
+      let thumbPath: string | null = null;
+      let thumbUrl: string | null = null;
+      if (thumbFile) {
+        thumbPath = `thumbnails/${Date.now()}_${thumbFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const { error: tErr } = await supabase.storage.from('media-public').upload(thumbPath, thumbFile);
+        if (!tErr) {
+          thumbUrl = supabase.storage.from('media-public').getPublicUrl(thumbPath).data.publicUrl;
+        }
+      }
+
+      let consentId: string | null = null;
+      if (involvesPatient && consentPatientId) {
+        const { data: consentRow } = await supabase
+          .from('patient_consents')
+          .insert({
+            patient_id: consentPatientId,
+            consent_type: 'media_publication',
+            consented_by_name: consentSigner.trim(),
+            relationship_to_patient: 'Patient / Authorised Representative',
+            is_granted: true,
+            recorded_by: profile?.id || null,
+          })
+          .select()
+          .single();
+        consentId = consentRow?.id || null;
+      }
+
+      const selectedStaff = staff.find((s) => s.id === staffId);
+
+      const { error: dbErr } = await supabase.from('media_assets').insert({
+        title: title.trim(),
+        description: description.trim() || null,
+        media_type: mediaType,
+        category,
+        staff_profile_id: staffId || null,
+        staff_name_display: selectedStaff?.full_name || null,
+        staff_title_display: selectedStaff ? selectedStaff.profession : null,
+        video_storage_path: videoPath,
+        video_url: vUrl.publicUrl,
+        thumbnail_storage_path: thumbPath,
+        thumbnail_url: thumbUrl,
+        involves_identifiable_patient: involvesPatient,
+        patient_consent_id: consentId,
+        is_published: false,
+        uploaded_by: profile?.id || null,
+      });
+
+      if (dbErr) throw new Error(dbErr.message);
+
+      setTitle('');
+      setDescription('');
+      setVideoFile(null);
+      setThumbFile(null);
+      setInvolvesPatient(false);
+      onNotify('Media uploaded to storage as draft. Publish when ready.');
+      onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Media upload error', 'err');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const togglePublish = async (item: MediaAsset) => {
+    if (!supabase) return;
+    await supabase
+      .from('media_assets')
+      .update({ is_published: !item.is_published })
+      .eq('id', item.id);
+    onNotify(item.is_published ? 'Media unpublished.' : 'Media published to public gallery.');
+    onRefresh();
+  };
+
+  const deleteMedia = async (item: MediaAsset) => {
+    if (!supabase) return;
+    await supabase.from('media_assets').delete().eq('id', item.id);
+    onNotify('Media entry removed.');
+    onRefresh();
+  };
+
+  return (
+    <div className="space-y-6">
+      <form onSubmit={handleUploadMedia} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+        <h2 className="text-sm font-bold text-[#092E69]">Upload Staff Introduction or Care Demonstration Video</h2>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <input
+            type="text"
+            required
+            placeholder="Video Title *"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <select
+            value={mediaType}
+            onChange={(e) => setMediaType(e.target.value as 'staff_introduction' | 'service_demonstration')}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          >
+            <option value="staff_introduction">Staff Introduction</option>
+            <option value="service_demonstration">Service Demonstration</option>
+          </select>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          >
+            {[
+              'Staff Introduction',
+              'Patient Care',
+              'Nursing Services',
+              'Doctor Consultation',
+              'Physiotherapy',
+              'Dietician Services',
+              'Company Activities',
+              'Other Healthcare Services',
+            ].map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <select
+            value={staffId}
+            onChange={(e) => setStaffId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          >
+            <option value="">Associated Staff (Optional)</option>
+            {staff.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name} ({s.profession})
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs cursor-pointer">
+            <FileUp className="h-4 w-4 text-[#079D8B]" />
+            <span>{videoFile ? videoFile.name : 'Select Video (MP4/WebM) *'}</span>
+            <input
+              type="file"
+              accept="video/*"
+              onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+              className="sr-only"
+            />
+          </label>
+          <label className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs cursor-pointer">
+            <FileUp className="h-4 w-4 text-[#092E69]" />
+            <span>{thumbFile ? thumbFile.name : 'Thumbnail Image (Optional)'}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+              className="sr-only"
+            />
+          </label>
+        </div>
+
+        <textarea
+          rows={2}
+          placeholder="Video description..."
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+        />
+
+        <div className="rounded-lg bg-[#F3F7FA] p-3 space-y-2">
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#092E69] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={involvesPatient}
+              onChange={(e) => setInvolvesPatient(e.target.checked)}
+            />
+            This media involves an identifiable patient (requires documented consent)
+          </label>
+          {involvesPatient && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <select
+                required
+                value={consentPatientId}
+                onChange={(e) => setConsentPatientId(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                <option value="">Select Patient *</option>
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                placeholder="Name of Consenting Patient / Representative *"
+                value={consentSigner}
+                onChange={(e) => setConsentSigner(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+              />
+            </div>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={uploading}
+          className="rounded-lg bg-[#079D8B] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+        >
+          {uploading ? 'Uploading to Supabase Storage...' : 'Upload Media'}
+        </button>
+      </form>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {mediaAssets.length === 0 ? (
+          <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+            No media videos uploaded yet.
+          </div>
+        ) : (
+          mediaAssets.map((item) => (
+            <div key={item.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#079D8B]">{item.category}</span>
+                <span className="font-semibold text-[#092E69]">
+                  {item.is_published ? 'Published' : 'Unpublished'}
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-[#092E69]">{item.title}</h3>
+              {item.video_url && (
+                <video src={item.video_url} controls preload="metadata" className="w-full rounded-lg aspect-video bg-black" />
+              )}
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => void togglePublish(item)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] cursor-pointer"
+                >
+                  {item.is_published ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+                  {item.is_published ? 'Unpublish' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deleteMedia(item)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface RecruitmentAdminProps {
+  applications: RecruitmentAppRow[];
+  onRefresh: () => void;
+  onNotify: (msg: string, type?: 'ok' | 'err') => void;
+}
+
+export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
+  applications,
+  onRefresh,
+  onNotify,
+}) => {
+  const { profile } = useAuth();
+  const [rejectApp, setRejectApp] = useState<RecruitmentAppRow | null>(null);
+  const [reason, setReason] = useState('');
+
+  const updateDecision = async (app: RecruitmentAppRow, status: 'verified' | 'accepted' | 'rejected', note?: string) => {
+    if (!supabase) return;
+    await supabase
+      .from('recruitment_applications')
+      .update({
+        status,
+        decision_reason: note || null,
+        reviewed_by: profile?.id || null,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq('id', app.id);
+
+    await authorizedFetch('/api/admin/notifications/dispatch', {
+      method: 'POST',
+      body: JSON.stringify({
+        event_name: `recruitment_${status}`,
+        recipient_type: 'applicant',
+        recipient_reference: app.id,
+        phone_number: app.phone,
+        message_category: 'recruitment',
+        message_content: `ELIS-McCORNIEL CONSULT LTD: Your recruitment application (${app.application_reference}) status has been updated to ${status}.`,
+        idempotency_key: `rec_${app.id}_${status}`,
+      }),
+    });
+
+    onNotify(`Application ${app.application_reference} updated to ${status}.`);
+    onRefresh();
+  };
+
+  return (
+    <div className="space-y-4">
+      {applications.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+          No recruitment applications received yet.
+        </div>
+      ) : (
+        applications.map((app) => (
+          <div key={app.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-mono font-bold text-[#092E69]">
+                {app.application_reference} · {app.applicant_name} ({app.profession})
+              </span>
+              <span className="font-semibold text-[#079D8B] uppercase">{app.status}</span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
+            </p>
+            <p className="text-xs text-slate-700">{app.experience_summary}</p>
+            {app.status !== 'accepted' && app.status !== 'rejected' && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => void updateDecision(app, 'accepted', 'Qualifications verified')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#079D8B] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Accept Application
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRejectApp(app)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reject
+                </button>
+              </div>
+            )}
+          </div>
+        ))
+      )}
+
+      {rejectApp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 space-y-3 shadow-xl">
+            <h3 className="text-base font-bold text-[#092E69]">Reject Application</h3>
+            <textarea
+              rows={3}
+              required
+              placeholder="Reason for decision..."
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectApp(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!reason.trim()}
+                onClick={() => {
+                  void updateDecision(rejectApp, 'rejected', reason.trim());
+                  setRejectApp(null);
+                  setReason('');
+                }}
+                className="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface SettingsModuleProps {
+  companySettings: CompanySettings | null;
+  onRefresh: () => void;
+  onNotify: (msg: string, type?: 'ok' | 'err') => void;
+}
+
+export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
+  companySettings,
+  onRefresh,
+  onNotify,
+}) => {
+  const { profile, systemStatus } = useAuth();
+  const [form, setForm] = useState({
+    company_name: companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD',
+    manager_name: companySettings?.manager_name || 'Francis Elikem Kosi Mawusi',
+    phone_primary: companySettings?.phone_primary || '',
+    email_public: companySettings?.email_public || '',
+    physical_address: companySettings?.physical_address || '',
+    registration_number: companySettings?.registration_number || '',
+    license_number: companySettings?.license_number || '',
+    sasusync_sender_id: companySettings?.sasusync_sender_id || '',
+    sasusync_mode: companySettings?.sasusync_mode || 'sandbox',
+  });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+
+  const [newAdmin, setNewAdmin] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'admin' as 'admin' | 'super_admin',
+  });
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+
+    let logoUrl = companySettings?.logo_url || null;
+    if (logoFile) {
+      const path = `logo/company_logo_${Date.now()}_${logoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error: upErr } = await supabase.storage.from('company-assets').upload(path, logoFile);
+      if (!upErr) {
+        logoUrl = supabase.storage.from('company-assets').getPublicUrl(path).data.publicUrl;
+      }
+    }
+
+    if (companySettings?.id) {
+      await supabase
+        .from('company_settings')
+        .update({
+          ...form,
+          logo_url: logoUrl,
+          configuration_status: 'active',
+          updated_by: profile?.id || null,
+        })
+        .eq('id', companySettings.id);
+    } else {
+      await supabase.from('company_settings').insert({
+        ...form,
+        logo_url: logoUrl,
+        configuration_status: 'active',
+        updated_by: profile?.id || null,
+      });
+    }
+    onNotify('Company and integration settings saved.');
+    onRefresh();
+  };
+
+  const handleCreateAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await authorizedFetch('/api/admin/users/create-admin', {
+      method: 'POST',
+      body: JSON.stringify(newAdmin),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      onNotify(data.error || 'Unable to create admin user.', 'err');
+    } else {
+      setNewAdmin({ fullName: '', email: '', phone: '', password: '', role: 'admin' });
+      onNotify('New administrator account provisioned.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-2 text-xs">
+        <h2 className="text-sm font-bold text-[#092E69]">System Integration Status</h2>
+        <div className="grid gap-3 sm:grid-cols-3 pt-2">
+          <div className="rounded-lg bg-[#F3F7FA] p-3">
+            <p className="text-slate-500">Supabase Database</p>
+            <p className="font-bold text-[#092E69]">
+              {systemStatus?.dbSchemaReady ? 'Active' : 'Requires Migration'}
+            </p>
+          </div>
+          <div className="rounded-lg bg-[#F3F7FA] p-3">
+            <p className="text-slate-500">SasuSync SMS API</p>
+            <p className="font-bold text-[#092E69]">
+              {systemStatus?.sasusyncConfigured
+                ? `Active (${systemStatus.sasusyncMode})`
+                : 'Awaiting Credentials'}
+            </p>
+          </div>
+          <div className="rounded-lg bg-[#F3F7FA] p-3">
+            <p className="text-slate-500">SasuSync Webhook</p>
+            <p className="font-bold text-[#092E69]">
+              {systemStatus?.sasusyncWebhookConfigured ? 'Active' : 'Not Configured'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={handleSaveSettings} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+        <h2 className="text-sm font-bold text-[#092E69]">Company Profile &amp; SasuSync Sender Configuration</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            type="text"
+            value={form.company_name}
+            onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+            placeholder="Company Name"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="text"
+            value={form.manager_name}
+            onChange={(e) => setForm({ ...form, manager_name: e.target.value })}
+            placeholder="Company Manager"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="tel"
+            value={form.phone_primary}
+            onChange={(e) => setForm({ ...form, phone_primary: e.target.value })}
+            placeholder="Official Telephone"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="email"
+            value={form.email_public}
+            onChange={(e) => setForm({ ...form, email_public: e.target.value })}
+            placeholder="Official Public Email"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="text"
+            value={form.physical_address}
+            onChange={(e) => setForm({ ...form, physical_address: e.target.value })}
+            placeholder="Company Address"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
+          />
+          <input
+            type="text"
+            value={form.registration_number}
+            onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
+            placeholder="Company Registration Number"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="text"
+            value={form.license_number}
+            onChange={(e) => setForm({ ...form, license_number: e.target.value })}
+            placeholder="Healthcare Licence Number"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <input
+            type="text"
+            value={form.sasusync_sender_id}
+            onChange={(e) => setForm({ ...form, sasusync_sender_id: e.target.value })}
+            placeholder="Approved SasuSync Sender ID"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          />
+          <select
+            value={form.sasusync_mode}
+            onChange={(e) => setForm({ ...form, sasusync_mode: e.target.value as 'sandbox' | 'production' })}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+          >
+            <option value="sandbox">SasuSync Sandbox Mode</option>
+            <option value="production">SasuSync Production Mode</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-[#092E69] mb-1">
+            Upload Official Company Logo (Optional Override)
+          </label>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+            className="text-xs"
+          />
+        </div>
+        <button
+          type="submit"
+          className="rounded-lg bg-[#079D8B] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+        >
+          Save Settings
+        </button>
+      </form>
+
+      {profile?.role === 'super_admin' && (
+        <form onSubmit={handleCreateAdmin} className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
+          <h2 className="text-sm font-bold text-[#092E69]">Provision Additional Administrator (Super Admin Only)</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              required
+              placeholder="Full Name *"
+              value={newAdmin.fullName}
+              onChange={(e) => setNewAdmin({ ...newAdmin, fullName: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="email"
+              required
+              placeholder="Email *"
+              value={newAdmin.email}
+              onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="tel"
+              placeholder="Phone"
+              value={newAdmin.phone}
+              onChange={(e) => setNewAdmin({ ...newAdmin, phone: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              placeholder="Initial Password *"
+              value={newAdmin.password}
+              onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+          >
+            <Send className="h-3.5 w-3.5" />
+            Create Admin Account
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};
+
+export const CommunicationSmsModule: React.FC<{
+  smsOutbox: Array<{ id: string; event_name: string; phone_number: string; delivery_status: string; provider_mode: string; message_content: string; submitted_at: string; error_details: string | null }>;
+  enquiries: Array<{ id: string; name: string; phone: string; subject: string; message: string; status: string; created_at: string }>;
+}> = ({ smsOutbox, enquiries }) => {
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <div className="border-b border-slate-200 px-5 py-3.5">
+          <h2 className="text-sm font-bold text-[#092E69]">SasuSync SMS Outbox &amp; Delivery Logs</h2>
+        </div>
+        {smsOutbox.length === 0 ? (
+          <p className="p-6 text-xs text-slate-500">No SMS notifications dispatched yet.</p>
+        ) : (
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-[#F3F7FA]">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Event</th>
+                <th className="px-4 py-3 font-semibold">Recipient</th>
+                <th className="px-4 py-3 font-semibold">Mode</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Submitted</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {smsOutbox.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-4 py-3 font-semibold text-[#092E69]">{row.event_name}</td>
+                  <td className="px-4 py-3 font-mono">{row.phone_number}</td>
+                  <td className="px-4 py-3 uppercase">{row.provider_mode}</td>
+                  <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
+                    {row.delivery_status}
+                  </td>
+                  <td className="px-4 py-3 tabular-nums">{formatGhanaDateTime(row.submitted_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+        <h2 className="text-sm font-bold text-[#092E69]">Public Contact Enquiries</h2>
+        {enquiries.length === 0 ? (
+          <p className="text-xs text-slate-500">No general enquiries received yet.</p>
+        ) : (
+          enquiries.map((e) => (
+            <div key={e.id} className="border-b border-slate-100 pb-3 text-xs space-y-1">
+              <p className="font-bold text-[#092E69]">
+                {e.subject} — {e.name} ({e.phone})
+              </p>
+              <p className="text-slate-600">{e.message}</p>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};

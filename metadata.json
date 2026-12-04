@@ -1,0 +1,8 @@
+{
+  "name": "ELIS-McCORNIEL CONSULT LTD",
+  "description": "Integrated Healthcare Management Platform for ELIS-McCORNIEL CONSULT LTD — home nursing, medical consultations, physiotherapy, dietician care, scheduling, and operations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

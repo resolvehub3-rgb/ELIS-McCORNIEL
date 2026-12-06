@@ -1,5 +1,19 @@
 import React, { useState } from 'react';
-import { Check, FileUp, Globe, Lock, Send, Trash2, X } from 'lucide-react';
+import {
+  Briefcase,
+  Building2,
+  Check,
+  FileUp,
+  Globe,
+  Lock,
+  MessageSquare,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Video,
+  X,
+} from 'lucide-react';
+import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type { CompanySettings, MediaAsset, Patient, StaffProfile } from '../../../types/database';
@@ -149,8 +163,12 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      <form onSubmit={handleUploadMedia} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-        <h2 className="text-sm font-bold text-[#092E69]">Upload Staff Introduction or Care Demonstration Video</h2>
+      <AdminSurfaceCard
+        title="Upload Staff Introduction or Care Demonstration Video"
+        subtitle="Publish real team introductions or non-identifiable demonstrations to the public website"
+        icon={Video}
+      >
+        <form onSubmit={handleUploadMedia} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <input
             type="text"
@@ -277,15 +295,25 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
           {uploading ? 'Uploading to Supabase Storage...' : 'Upload Media'}
         </button>
       </form>
+      </AdminSurfaceCard>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {mediaAssets.length === 0 ? (
-          <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-            No media videos uploaded yet.
+          <div className="sm:col-span-2 lg:col-span-3">
+            <AdminSurfaceCard>
+              <AdminEmptyState
+                icon={Video}
+                title="No media videos uploaded yet"
+                description="Upload staff introductions or care service demonstrations above to curate the public gallery."
+              />
+            </AdminSurfaceCard>
           </div>
         ) : (
           mediaAssets.map((item) => (
-            <div key={item.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <article
+              key={item.id}
+              className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
+            >
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#079D8B]">{item.category}</span>
                 <span className="font-semibold text-[#092E69]">
@@ -294,13 +322,13 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
               </div>
               <h3 className="text-sm font-bold text-[#092E69]">{item.title}</h3>
               {item.video_url && (
-                <video src={item.video_url} controls preload="metadata" className="w-full rounded-lg aspect-video bg-black" />
+                <video src={item.video_url} controls preload="metadata" className="w-full rounded-xl aspect-video bg-black" />
               )}
-              <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => void togglePublish(item)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] cursor-pointer"
                 >
                   {item.is_published ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
                   {item.is_published ? 'Unpublish' : 'Publish'}
@@ -308,13 +336,13 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => void deleteMedia(item)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Delete
                 </button>
               </div>
-            </div>
+            </article>
           ))
         )}
       </div>
@@ -369,12 +397,19 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
   return (
     <div className="space-y-4">
       {applications.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
-          No recruitment applications received yet.
-        </div>
+        <AdminSurfaceCard>
+          <AdminEmptyState
+            icon={Briefcase}
+            title="No recruitment applications received yet"
+            description="Healthcare professional applications submitted from the public Careers portal appear here for vetting."
+          />
+        </AdminSurfaceCard>
       ) : (
         applications.map((app) => (
-          <div key={app.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
+          <article
+            key={app.id}
+            className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-mono font-bold text-[#092E69]">
                 {app.application_reference} · {app.applicant_name} ({app.profession})
@@ -384,13 +419,13 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
             <p className="text-xs text-slate-600">
               Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
             </p>
-            <p className="text-xs text-slate-700">{app.experience_summary}</p>
+            <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
             {app.status !== 'accepted' && app.status !== 'rejected' && (
-              <div className="flex flex-wrap gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => void updateDecision(app, 'accepted', 'Qualifications verified')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#079D8B] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                 >
                   <Check className="h-3.5 w-3.5" />
                   Accept Application
@@ -398,14 +433,14 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                 <button
                   type="button"
                   onClick={() => setRejectApp(app)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                   Reject
                 </button>
               </div>
             )}
-          </div>
+          </article>
         ))
       )}
 
@@ -465,6 +500,7 @@ export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
     company_name: companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD',
     manager_name: companySettings?.manager_name || 'Francis Elikem Kosi Mawusi',
     phone_primary: companySettings?.phone_primary || '',
+    phone_secondary: companySettings?.phone_secondary || '',
     email_public: companySettings?.email_public || '',
     physical_address: companySettings?.physical_address || '',
     registration_number: companySettings?.registration_number || '',
@@ -472,6 +508,22 @@ export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
     sasusync_sender_id: companySettings?.sasusync_sender_id || '',
     sasusync_mode: companySettings?.sasusync_mode || 'sandbox',
   });
+
+  React.useEffect(() => {
+    if (!companySettings) return;
+    setForm({
+      company_name: companySettings.company_name || 'ELIS-McCORNIEL CONSULT LTD',
+      manager_name: companySettings.manager_name || 'Francis Elikem Kosi Mawusi',
+      phone_primary: companySettings.phone_primary || '',
+      phone_secondary: companySettings.phone_secondary || '',
+      email_public: companySettings.email_public || '',
+      physical_address: companySettings.physical_address || '',
+      registration_number: companySettings.registration_number || '',
+      license_number: companySettings.license_number || '',
+      sasusync_sender_id: companySettings.sasusync_sender_id || '',
+      sasusync_mode: companySettings.sasusync_mode || 'sandbox',
+    });
+  }, [companySettings]);
   const [logoFile, setLogoFile] = useState<File | null>(null);
 
   const [newAdmin, setNewAdmin] = useState({
@@ -534,164 +586,185 @@ export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-2 text-xs">
-        <h2 className="text-sm font-bold text-[#092E69]">System Integration Status</h2>
-        <div className="grid gap-3 sm:grid-cols-3 pt-2">
-          <div className="rounded-lg bg-[#F3F7FA] p-3">
+      <AdminSurfaceCard
+        title="System Integration Status"
+        subtitle="Live database schema and SasuSync SMS gateway readiness"
+        icon={ShieldCheck}
+        noPadding
+      >
+        <div className="grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-y-0 sm:divide-x text-xs">
+          <div className="p-5 sm:p-6 space-y-1">
             <p className="text-slate-500">Supabase Database</p>
-            <p className="font-bold text-[#092E69]">
+            <p className="text-sm font-bold text-[#092E69]">
               {systemStatus?.dbSchemaReady ? 'Active' : 'Requires Migration'}
             </p>
           </div>
-          <div className="rounded-lg bg-[#F3F7FA] p-3">
+          <div className="p-5 sm:p-6 space-y-1">
             <p className="text-slate-500">SasuSync SMS API</p>
-            <p className="font-bold text-[#092E69]">
+            <p className="text-sm font-bold text-[#092E69]">
               {systemStatus?.sasusyncConfigured
                 ? `Active (${systemStatus.sasusyncMode})`
                 : 'Awaiting Credentials'}
             </p>
           </div>
-          <div className="rounded-lg bg-[#F3F7FA] p-3">
+          <div className="p-5 sm:p-6 space-y-1">
             <p className="text-slate-500">SasuSync Webhook</p>
-            <p className="font-bold text-[#092E69]">
+            <p className="text-sm font-bold text-[#092E69]">
               {systemStatus?.sasusyncWebhookConfigured ? 'Active' : 'Not Configured'}
             </p>
           </div>
         </div>
-      </div>
+      </AdminSurfaceCard>
 
-      <form onSubmit={handleSaveSettings} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-        <h2 className="text-sm font-bold text-[#092E69]">Company Profile &amp; SasuSync Sender Configuration</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            type="text"
-            value={form.company_name}
-            onChange={(e) => setForm({ ...form, company_name: e.target.value })}
-            placeholder="Company Name"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            value={form.manager_name}
-            onChange={(e) => setForm({ ...form, manager_name: e.target.value })}
-            placeholder="Company Manager"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="tel"
-            value={form.phone_primary}
-            onChange={(e) => setForm({ ...form, phone_primary: e.target.value })}
-            placeholder="Official Telephone"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="email"
-            value={form.email_public}
-            onChange={(e) => setForm({ ...form, email_public: e.target.value })}
-            placeholder="Official Public Email"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            value={form.physical_address}
-            onChange={(e) => setForm({ ...form, physical_address: e.target.value })}
-            placeholder="Company Address"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
-          />
-          <input
-            type="text"
-            value={form.registration_number}
-            onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
-            placeholder="Company Registration Number"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            value={form.license_number}
-            onChange={(e) => setForm({ ...form, license_number: e.target.value })}
-            placeholder="Healthcare Licence Number"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            value={form.sasusync_sender_id}
-            onChange={(e) => setForm({ ...form, sasusync_sender_id: e.target.value })}
-            placeholder="Approved SasuSync Sender ID"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <select
-            value={form.sasusync_mode}
-            onChange={(e) => setForm({ ...form, sasusync_mode: e.target.value as 'sandbox' | 'production' })}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="sandbox">SasuSync Sandbox Mode</option>
-            <option value="production">SasuSync Production Mode</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-[#092E69] mb-1">
-            Upload Official Company Logo (Optional Override)
-          </label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
-            className="text-xs"
-          />
-        </div>
-        <button
-          type="submit"
-          className="rounded-lg bg-[#079D8B] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
-        >
-          Save Settings
-        </button>
-      </form>
-
-      {profile?.role === 'super_admin' && (
-        <form onSubmit={handleCreateAdmin} className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-          <h2 className="text-sm font-bold text-[#092E69]">Provision Additional Administrator (Super Admin Only)</h2>
+      <AdminSurfaceCard
+        title="Company Profile & SasuSync Sender Configuration"
+        subtitle="Manage official corporate profile details displayed on the public portal and invoices"
+        icon={Building2}
+      >
+        <form onSubmit={handleSaveSettings} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
-              required
-              placeholder="Full Name *"
-              value={newAdmin.fullName}
-              onChange={(e) => setNewAdmin({ ...newAdmin, fullName: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              value={form.company_name}
+              onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+              placeholder="Company Name"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
             />
             <input
-              type="email"
-              required
-              placeholder="Email *"
-              value={newAdmin.email}
-              onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              type="text"
+              value={form.manager_name}
+              onChange={(e) => setForm({ ...form, manager_name: e.target.value })}
+              placeholder="Company Manager"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
             />
             <input
               type="tel"
-              placeholder="Phone"
-              value={newAdmin.phone}
-              onChange={(e) => setNewAdmin({ ...newAdmin, phone: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              value={form.phone_primary}
+              onChange={(e) => setForm({ ...form, phone_primary: e.target.value })}
+              placeholder="Official Telephone (e.g. +233 30 ...)"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
             />
             <input
-              type="password"
-              required
-              minLength={8}
-              placeholder="Initial Password *"
-              value={newAdmin.password}
-              onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              type="tel"
+              value={form.phone_secondary}
+              onChange={(e) => setForm({ ...form, phone_secondary: e.target.value })}
+              placeholder="WhatsApp Care Desk Number (e.g. +233 24 ...)"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="email"
+              value={form.email_public}
+              onChange={(e) => setForm({ ...form, email_public: e.target.value })}
+              placeholder="Official Public Email"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={form.physical_address}
+              onChange={(e) => setForm({ ...form, physical_address: e.target.value })}
+              placeholder="Company Address"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={form.registration_number}
+              onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
+              placeholder="Company Registration Number"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={form.license_number}
+              onChange={(e) => setForm({ ...form, license_number: e.target.value })}
+              placeholder="Healthcare Licence Number"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={form.sasusync_sender_id}
+              onChange={(e) => setForm({ ...form, sasusync_sender_id: e.target.value })}
+              placeholder="Approved SasuSync Sender ID"
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <select
+              value={form.sasusync_mode}
+              onChange={(e) => setForm({ ...form, sasusync_mode: e.target.value as 'sandbox' | 'production' })}
+              className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            >
+              <option value="sandbox">SasuSync Sandbox Mode</option>
+              <option value="production">SasuSync Production Mode</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#092E69] mb-1">
+              Upload Official Company Logo (Optional Override)
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+              className="text-xs text-slate-600"
             />
           </div>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="rounded-lg bg-[#079D8B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
           >
-            <Send className="h-3.5 w-3.5" />
-            Create Admin Account
+            Save Settings
           </button>
         </form>
+      </AdminSurfaceCard>
+
+      {profile?.role === 'super_admin' && (
+        <AdminSurfaceCard
+          title="Provision Additional Administrator (Super Admin Only)"
+          subtitle="Create authorised management credentials with audited permission logs"
+          icon={ShieldCheck}
+        >
+          <form onSubmit={handleCreateAdmin} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                required
+                placeholder="Full Name *"
+                value={newAdmin.fullName}
+                onChange={(e) => setNewAdmin({ ...newAdmin, fullName: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email *"
+                value={newAdmin.email}
+                onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="tel"
+                placeholder="Phone"
+                value={newAdmin.phone}
+                onChange={(e) => setNewAdmin({ ...newAdmin, phone: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder="Initial Password *"
+                value={newAdmin.password}
+                onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Create Admin Account
+            </button>
+          </form>
+        </AdminSurfaceCard>
       )}
     </div>
   );
@@ -703,55 +776,73 @@ export const CommunicationSmsModule: React.FC<{
 }> = ({ smsOutbox, enquiries }) => {
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-        <div className="border-b border-slate-200 px-5 py-3.5">
-          <h2 className="text-sm font-bold text-[#092E69]">SasuSync SMS Outbox &amp; Delivery Logs</h2>
-        </div>
+      <AdminSurfaceCard
+        title="SasuSync SMS Outbox & Delivery Logs"
+        subtitle={`${smsOutbox.length} dispatched alerts recorded`}
+        icon={MessageSquare}
+        noPadding
+      >
         {smsOutbox.length === 0 ? (
-          <p className="p-6 text-xs text-slate-500">No SMS notifications dispatched yet.</p>
+          <AdminEmptyState
+            icon={MessageSquare}
+            title="No SMS notifications dispatched yet"
+            description="Automated booking, assignment, and shift completion alerts dispatched via SasuSync appear here."
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA]">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Event</th>
-                <th className="px-4 py-3 font-semibold">Recipient</th>
-                <th className="px-4 py-3 font-semibold">Mode</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Submitted</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {smsOutbox.map((row) => (
-                <tr key={row.id}>
-                  <td className="px-4 py-3 font-semibold text-[#092E69]">{row.event_name}</td>
-                  <td className="px-4 py-3 font-mono">{row.phone_number}</td>
-                  <td className="px-4 py-3 uppercase">{row.provider_mode}</td>
-                  <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
-                    {row.delivery_status}
-                  </td>
-                  <td className="px-4 py-3 tabular-nums">{formatGhanaDateTime(row.submitted_at)}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Event</th>
+                  <th className="px-4 py-3 font-semibold">Recipient</th>
+                  <th className="px-4 py-3 font-semibold">Mode</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Submitted</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {smsOutbox.map((row) => (
+                  <tr key={row.id} className="hover:bg-[#F3F7FA]/60 transition-colors">
+                    <td className="px-4 py-3 font-semibold text-[#092E69]">{row.event_name}</td>
+                    <td className="px-4 py-3 font-mono">{row.phone_number}</td>
+                    <td className="px-4 py-3 uppercase">{row.provider_mode}</td>
+                    <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
+                      {row.delivery_status}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">{formatGhanaDateTime(row.submitted_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="text-sm font-bold text-[#092E69]">Public Contact Enquiries</h2>
+      <AdminSurfaceCard
+        title="Public Contact Enquiries"
+        subtitle={`${enquiries.length} general enquiries`}
+        icon={MessageSquare}
+        noPadding
+      >
         {enquiries.length === 0 ? (
-          <p className="text-xs text-slate-500">No general enquiries received yet.</p>
+          <AdminEmptyState
+            icon={MessageSquare}
+            title="No general enquiries received yet"
+            description="General messages submitted from the public website will appear here."
+          />
         ) : (
-          enquiries.map((e) => (
-            <div key={e.id} className="border-b border-slate-100 pb-3 text-xs space-y-1">
-              <p className="font-bold text-[#092E69]">
-                {e.subject} — {e.name} ({e.phone})
-              </p>
-              <p className="text-slate-600">{e.message}</p>
-            </div>
-          ))
+          <div className="divide-y divide-slate-100">
+            {enquiries.map((e) => (
+              <div key={e.id} className="px-5 py-4 sm:px-6 text-xs space-y-1">
+                <p className="font-bold text-[#092E69]">
+                  {e.subject} — {e.name} ({e.phone})
+                </p>
+                <p className="text-slate-600">{e.message}</p>
+              </div>
+            ))}
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
     </div>
   );
 };

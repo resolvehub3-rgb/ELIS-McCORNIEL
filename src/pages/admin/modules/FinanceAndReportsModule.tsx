@@ -1,5 +1,21 @@
 import React, { useState } from 'react';
-import { Download, FileSpreadsheet, Plus, Receipt } from 'lucide-react';
+import {
+  Clock,
+  CreditCard,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Plus,
+  Receipt,
+  TrendingUp,
+  UserCheck,
+  Wallet,
+} from 'lucide-react';
+import {
+  AdminEmptyState,
+  AdminMetricCard,
+  AdminSurfaceCard,
+} from '../../../components/AdminCardPrimitives';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -176,101 +192,116 @@ export const PaymentsAndInvoicesModule: React.FC<PaymentsModuleProps> = ({
       </div>
 
       {showInvoiceForm && (
-        <form onSubmit={handleCreateInvoice} className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-          <h2 className="text-sm font-bold text-[#092E69]">New Patient Invoice (GHS)</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <select
-              required
-              value={invPatientId}
-              onChange={(e) => setInvPatientId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              <option value="">Select Patient *</option>
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name} ({p.patient_code})
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              required
-              value={invDueDate}
-              onChange={(e) => setInvDueDate(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <select
-              value={invUnit}
-              onChange={(e) => setInvUnit(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            >
-              <option value="hourly">Hourly</option>
-              <option value="daily">Daily</option>
-              <option value="overnight">Overnight</option>
-              <option value="night_shift">Night Shift</option>
-              <option value="shift_12h">12-Hour Shift</option>
-              <option value="care_24h">24-Hour Care</option>
-              <option value="monthly">Monthly Care</option>
-              <option value="consultation">Specialist Consultation</option>
-              <option value="additional_charge">Additional Service Charge</option>
-            </select>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <input
-              type="text"
-              required
-              placeholder="Service Description *"
-              value={invDesc}
-              onChange={(e) => setInvDesc(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
-            />
-            <input
-              type="number"
-              min="1"
-              step="1"
-              required
-              placeholder="Qty"
-              value={invQty}
-              onChange={(e) => setInvQty(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs tabular-nums"
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              required
-              placeholder="Unit Price (GHS) *"
-              value={invPrice}
-              onChange={(e) => setInvPrice(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs tabular-nums"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowInvoiceForm(false)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-            >
-              Issue Invoice
-            </button>
-          </div>
-        </form>
+        <AdminSurfaceCard
+          title="New Patient Invoice (GHS)"
+          subtitle="Generate itemised care billing and track verified settlements"
+          icon={Receipt}
+        >
+          <form onSubmit={handleCreateInvoice} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <select
+                required
+                value={invPatientId}
+                onChange={(e) => setInvPatientId(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              >
+                <option value="">Select Patient *</option>
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name} ({p.patient_code})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                required
+                value={invDueDate}
+                onChange={(e) => setInvDueDate(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+              <select
+                value={invUnit}
+                onChange={(e) => setInvUnit(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              >
+                <option value="hourly">Hourly</option>
+                <option value="daily">Daily</option>
+                <option value="overnight">Overnight</option>
+                <option value="night_shift">Night Shift</option>
+                <option value="shift_12h">12-Hour Shift</option>
+                <option value="care_24h">24-Hour Care</option>
+                <option value="monthly">Monthly Care</option>
+                <option value="consultation">Specialist Consultation</option>
+                <option value="additional_charge">Additional Service Charge</option>
+              </select>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <input
+                type="text"
+                required
+                placeholder="Service Description *"
+                value={invDesc}
+                onChange={(e) => setInvDesc(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs sm:col-span-2 focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="number"
+                min="1"
+                step="1"
+                required
+                placeholder="Qty"
+                value={invQty}
+                onChange={(e) => setInvQty(Number(e.target.value))}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs tabular-nums focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                required
+                placeholder="Unit Price (GHS) *"
+                value={invPrice}
+                onChange={(e) => setInvPrice(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs tabular-nums focus:border-[#079D8B] focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowInvoiceForm(false)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-[#092E69] px-5 py-2 text-xs font-semibold text-white hover:bg-[#06214D] cursor-pointer"
+              >
+                Issue Invoice
+              </button>
+            </div>
+          </form>
+        </AdminSurfaceCard>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+      <AdminSurfaceCard
+        title="Patient Invoices"
+        subtitle={`${invoices.length} invoices recorded`}
+        icon={Receipt}
+        noPadding
+      >
         {invoices.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">
-            No invoices issued yet. Generate an invoice to track billing and payments.
-          </div>
+          <AdminEmptyState
+            icon={Receipt}
+            title="No invoices issued yet"
+            description="Generate an invoice to track care billing, partial settlements, and official receipts."
+            actionLabel="Generate Invoice"
+            onAction={() => setShowInvoiceForm(true)}
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Invoice #</th>
                 <th className="px-4 py-3 font-semibold">Patient</th>
@@ -336,72 +367,81 @@ export const PaymentsAndInvoicesModule: React.FC<PaymentsModuleProps> = ({
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-        <div className="border-b border-slate-200 px-5 py-3">
-          <h2 className="text-sm font-bold text-[#092E69]">Verified Payments &amp; Receipts</h2>
-        </div>
+      <AdminSurfaceCard
+        title="Verified Payments & Receipts"
+        subtitle={`${payments.length} verified transactions`}
+        icon={CreditCard}
+        noPadding
+      >
         {payments.length === 0 ? (
-          <p className="p-6 text-xs text-slate-500">No financial transactions available yet.</p>
+          <AdminEmptyState
+            icon={CreditCard}
+            title="No financial transactions available yet"
+            description="Record Mobile Money, Bank Transfer, or Cash settlements against issued invoices to issue official receipts."
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA]">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Ref</th>
-                <th className="px-4 py-3 font-semibold">Invoice</th>
-                <th className="px-4 py-3 font-semibold">Method</th>
-                <th className="px-4 py-3 font-semibold text-right">Amount</th>
-                <th className="px-4 py-3 font-semibold text-right">Receipt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {payments.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-4 py-3 font-mono">{p.payment_reference}</td>
-                  <td className="px-4 py-3 font-mono">{p.invoices?.invoice_number}</td>
-                  <td className="px-4 py-3 capitalize">{p.payment_method.replace('_', ' ')}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatCurrencyGHS(p.amount)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        exportInvoiceOrReceiptPdf({
-                          documentType: 'OFFICIAL RECEIPT',
-                          referenceNumber: p.payment_reference,
-                          companyName: 'ELIS-McCORNIEL CONSULT LTD',
-                          patientName: p.patients?.full_name || 'Patient',
-                          issueDate: p.payment_date,
-                          paymentMethod: p.payment_method,
-                          currency: p.currency,
-                          lines: [
-                            {
-                              description: `Payment against ${p.invoices?.invoice_number || 'Invoice'}`,
-                              unit: 'Payment',
-                              qty: 1,
-                              unitPrice: Number(p.amount),
-                              total: Number(p.amount),
-                            },
-                          ],
-                          totalAmount: Number(p.amount),
-                          amountPaid: Number(p.amount),
-                        })
-                      }
-                      className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
-                    >
-                      <Receipt className="h-3.5 w-3.5" />
-                      Receipt PDF
-                    </button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Ref</th>
+                  <th className="px-4 py-3 font-semibold">Invoice</th>
+                  <th className="px-4 py-3 font-semibold">Method</th>
+                  <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                  <th className="px-4 py-3 font-semibold text-right">Receipt</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <tr key={p.id} className="hover:bg-[#F3F7FA]/60 transition-colors">
+                    <td className="px-4 py-3 font-mono">{p.payment_reference}</td>
+                    <td className="px-4 py-3 font-mono">{p.invoices?.invoice_number}</td>
+                    <td className="px-4 py-3 capitalize">{p.payment_method.replace('_', ' ')}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formatCurrencyGHS(p.amount)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          exportInvoiceOrReceiptPdf({
+                            documentType: 'OFFICIAL RECEIPT',
+                            referenceNumber: p.payment_reference,
+                            companyName: 'ELIS-McCORNIEL CONSULT LTD',
+                            patientName: p.patients?.full_name || 'Patient',
+                            issueDate: p.payment_date,
+                            paymentMethod: p.payment_method,
+                            currency: p.currency,
+                            lines: [
+                              {
+                                description: `Payment against ${p.invoices?.invoice_number || 'Invoice'}`,
+                                unit: 'Payment',
+                                qty: 1,
+                                unitPrice: Number(p.amount),
+                                total: Number(p.amount),
+                              },
+                            ],
+                            totalAmount: Number(p.amount),
+                            amountPaid: Number(p.amount),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
+                      >
+                        <Receipt className="h-3.5 w-3.5" />
+                        Receipt PDF
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
 
       {payInvoiceTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true">
@@ -544,20 +584,49 @@ export const FinancialReportsModule: React.FC<FinancialReportsModuleProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          { label: 'Gross Invoiced Revenue', val: formatCurrencyGHS(summary.grossInvoicedRevenue) },
-          { label: 'Verified Payments Received', val: formatCurrencyGHS(summary.verifiedPaymentsReceived) },
-          { label: 'Outstanding Balances', val: formatCurrencyGHS(summary.totalOutstandingBalance) },
-          { label: 'Approved Expenses', val: formatCurrencyGHS(summary.approvedExpenses) },
-          { label: 'Paid Staff Compensation', val: formatCurrencyGHS(summary.paidStaffPayouts) },
-          { label: 'Net Cash Position', val: formatCurrencyGHS(summary.netCashPosition) },
-        ].map((kpi) => (
-          <div key={kpi.label} className="rounded-xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">{kpi.label}</p>
-            <p className="mt-2 text-xl font-bold text-[#092E69] tabular-nums">{kpi.val}</p>
-          </div>
-        ))}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <AdminMetricCard
+          label="Gross Invoiced Revenue"
+          value={formatCurrencyGHS(summary.grossInvoicedRevenue)}
+          hint={`${invoices.length} issued invoices`}
+          icon={Receipt}
+          tone="navy"
+        />
+        <AdminMetricCard
+          label="Verified Payments Received"
+          value={formatCurrencyGHS(summary.verifiedPaymentsReceived)}
+          hint={`${payments.length} verified settlements`}
+          icon={Wallet}
+          tone="teal"
+        />
+        <AdminMetricCard
+          label="Outstanding Balances"
+          value={formatCurrencyGHS(summary.totalOutstandingBalance)}
+          hint="Unsettled invoice balance"
+          icon={Clock}
+          tone={summary.totalOutstandingBalance > 0 ? 'amber' : 'slate'}
+        />
+        <AdminMetricCard
+          label="Approved Expenses"
+          value={formatCurrencyGHS(summary.approvedExpenses)}
+          hint={`${expenses.length} recorded expense items`}
+          icon={FileText}
+          tone="slate"
+        />
+        <AdminMetricCard
+          label="Paid Staff Compensation"
+          value={formatCurrencyGHS(summary.paidStaffPayouts)}
+          hint={`${staffPayouts.length} professional payouts`}
+          icon={UserCheck}
+          tone="navy"
+        />
+        <AdminMetricCard
+          label="Net Cash Position"
+          value={formatCurrencyGHS(summary.netCashPosition)}
+          hint="Payments less expenses & payouts"
+          icon={TrendingUp}
+          tone={summary.netCashPosition >= 0 ? 'teal' : 'amber'}
+        />
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -579,7 +648,7 @@ export const FinancialReportsModule: React.FC<FinancialReportsModuleProps> = ({
               ],
             })
           }
-          className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer"
         >
           <Download className="h-4 w-4" />
           Export Financial Statement (PDF)
@@ -597,98 +666,108 @@ export const FinancialReportsModule: React.FC<FinancialReportsModuleProps> = ({
               { Metric: 'Net Cash Position', Amount_GHS: summary.netCashPosition },
             ])
           }
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] transition-colors cursor-pointer"
         >
           <FileSpreadsheet className="h-4 w-4 text-[#079D8B]" />
           Export Excel (.xlsx)
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <form onSubmit={handleAddExpense} className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-          <h2 className="text-sm font-bold text-[#092E69]">Record Expense</h2>
-          <select
-            value={expCat}
-            onChange={(e) => setExpCat(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="Clinical Supplies">Clinical Supplies</option>
-            <option value="Transport & Logistics">Transport &amp; Logistics</option>
-            <option value="Administration">Administration</option>
-            <option value="SMS & Communications">SMS &amp; Communications</option>
-          </select>
-          <input
-            type="text"
-            required
-            placeholder="Expense description *"
-            value={expDesc}
-            onChange={(e) => setExpDesc(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          />
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            placeholder="Amount (GHS) *"
-            value={expAmt}
-            onChange={(e) => setExpAmt(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs tabular-nums"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-[#079D8B] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-          >
-            Save Expense
-          </button>
-        </form>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <AdminSurfaceCard
+          title="Record Operational Expense"
+          subtitle="Approved administrative, clinical supply & logistics costs"
+          icon={FileText}
+        >
+          <form onSubmit={handleAddExpense} className="space-y-3.5">
+            <select
+              value={expCat}
+              onChange={(e) => setExpCat(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            >
+              <option value="Clinical Supplies">Clinical Supplies</option>
+              <option value="Transport & Logistics">Transport &amp; Logistics</option>
+              <option value="Administration">Administration</option>
+              <option value="SMS & Communications">SMS &amp; Communications</option>
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Expense description *"
+              value={expDesc}
+              onChange={(e) => setExpDesc(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              placeholder="Amount (GHS) *"
+              value={expAmt}
+              onChange={(e) => setExpAmt(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs tabular-nums focus:border-[#079D8B] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-[#079D8B] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+            >
+              Save Expense
+            </button>
+          </form>
+        </AdminSurfaceCard>
 
-        <form onSubmit={handleAddStaffPayout} className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-          <h2 className="text-sm font-bold text-[#092E69]">Record Professional Payment</h2>
-          <select
-            required
-            value={payoutStaffId}
-            onChange={(e) => setPayoutStaffId(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="">Select Healthcare Professional *</option>
-            {staff.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.full_name} ({s.profession})
-              </option>
-            ))}
-          </select>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <AdminSurfaceCard
+          title="Record Professional Payment"
+          subtitle="Disburse compensation for completed shifts & visits"
+          icon={UserCheck}
+        >
+          <form onSubmit={handleAddStaffPayout} className="space-y-3.5">
+            <select
+              required
+              value={payoutStaffId}
+              onChange={(e) => setPayoutStaffId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            >
+              <option value="">Select Healthcare Professional *</option>
+              {staff.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.full_name} ({s.profession})
+                </option>
+              ))}
+            </select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                type="date"
+                value={payoutPeriodStart}
+                onChange={(e) => setPayoutPeriodStart(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+              <input
+                type="date"
+                value={payoutPeriodEnd}
+                onChange={(e) => setPayoutPeriodEnd(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+              />
+            </div>
             <input
-              type="date"
-              value={payoutPeriodStart}
-              onChange={(e) => setPayoutPeriodStart(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              placeholder="Payout Amount (GHS) *"
+              value={payoutAmt}
+              onChange={(e) => setPayoutAmt(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs tabular-nums focus:border-[#079D8B] focus:outline-none"
             />
-            <input
-              type="date"
-              value={payoutPeriodEnd}
-              onChange={(e) => setPayoutPeriodEnd(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-          </div>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            placeholder="Payout Amount (GHS) *"
-            value={payoutAmt}
-            onChange={(e) => setPayoutAmt(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs tabular-nums"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-          >
-            Record Payout
-          </button>
-        </form>
+            <button
+              type="submit"
+              className="rounded-lg bg-[#092E69] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer"
+            >
+              Record Payout
+            </button>
+          </form>
+        </AdminSurfaceCard>
       </div>
     </div>
   );

@@ -27,13 +27,9 @@ export const AnimatedHamburgerIcon: React.FC<AnimatedHamburgerIconProps> = ({
     >
       <motion.span
         initial={false}
-        animate={
-          isOpen
-            ? { y: 0, rotate: 45, width: 18 }
-            : { y: -5.5, rotate: 0, width: 18 }
-        }
+        animate={isOpen ? { y: 0, rotate: 45 } : { y: -5.5, rotate: 0 }}
         transition={barTransition}
-        className="absolute h-[2px] rounded-full bg-current origin-center"
+        className="absolute h-[2px] w-[18px] rounded-full bg-current origin-center will-change-transform"
       />
       <motion.span
         initial={false}
@@ -43,17 +39,13 @@ export const AnimatedHamburgerIcon: React.FC<AnimatedHamburgerIconProps> = ({
             : { opacity: 1, scaleX: 1, x: 0 }
         }
         transition={middleTransition}
-        className="absolute h-[2px] w-[14px] self-end right-[1px] rounded-full bg-[#079D8B] origin-right"
+        className="absolute h-[2px] w-[14px] self-end right-[1px] rounded-full bg-[#079D8B] origin-right will-change-transform"
       />
       <motion.span
         initial={false}
-        animate={
-          isOpen
-            ? { y: 0, rotate: -45, width: 18 }
-            : { y: 5.5, rotate: 0, width: 18 }
-        }
+        animate={isOpen ? { y: 0, rotate: -45 } : { y: 5.5, rotate: 0 }}
         transition={barTransition}
-        className="absolute h-[2px] rounded-full bg-current origin-center"
+        className="absolute h-[2px] w-[18px] rounded-full bg-current origin-center will-change-transform"
       />
     </span>
   );

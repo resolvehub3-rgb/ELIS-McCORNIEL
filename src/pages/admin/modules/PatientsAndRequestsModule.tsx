@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Plus, Search, UserPlus, X } from 'lucide-react';
+import { Check, ClipboardList, Plus, Search, UserPlus, Users, X } from 'lucide-react';
+import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type { Patient, ServiceRequest } from '../../../types/database';
@@ -159,11 +160,12 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
       </div>
 
       {showForm && (
-        <form
-          onSubmit={handleCreatePatient}
-          className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
+        <AdminSurfaceCard
+          title="Register New Patient"
+          subtitle="Create a verified patient profile and optional emergency contact"
+          icon={UserPlus}
         >
-          <h2 className="text-sm font-bold text-[#092E69]">Register New Patient</h2>
+          <form onSubmit={handleCreatePatient} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <input
               type="text"
@@ -250,20 +252,28 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
               Save Patient
             </button>
           </div>
-        </form>
+          </form>
+        </AdminSurfaceCard>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+      <AdminSurfaceCard
+        title="Patient Registry"
+        subtitle={`${filtered.length} matching records`}
+        icon={Users}
+        noPadding
+      >
         {filtered.length === 0 ? (
-          <div className="p-10 text-center space-y-2">
-            <p className="text-sm font-bold text-[#092E69]">No patients registered yet</p>
-            <p className="text-xs text-slate-500">
-              Register your first patient or convert an accepted service request.
-            </p>
-          </div>
+          <AdminEmptyState
+            icon={Users}
+            title="No patients registered yet"
+            description="Register your first patient or convert an accepted service request."
+            actionLabel="Register Patient"
+            onAction={() => setShowForm(true)}
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Code</th>
                 <th className="px-4 py-3 font-semibold">Full Name</th>
@@ -300,10 +310,11 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
 
       {selectedPatient && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true">
@@ -528,50 +539,67 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   return (
     <div className="space-y-4">
       {requests.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center space-y-2">
-          <p className="text-sm font-bold text-[#092E69]">No service requests submitted yet</p>
-          <p className="text-xs text-slate-500">
-            Inbound requests from the public website will appear here in real time.
-          </p>
-        </div>
+        <AdminSurfaceCard>
+          <AdminEmptyState
+            icon={ClipboardList}
+            title="No service requests submitted yet"
+            description="Inbound requests from the public website will appear here in real time."
+          />
+        </AdminSurfaceCard>
       ) : (
         requests.map((req) => (
-          <div key={req.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-mono font-semibold text-[#079D8B]">
+          <article
+            key={req.id}
+            className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-4 transition-shadow hover:shadow-[0_10px_24px_-14px_rgba(9,46,105,0.16)]"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-mono font-semibold text-[#079D8B] tabular-nums">
                   {req.request_reference} · {formatGhanaDateTime(req.created_at)}
                 </p>
-                <h3 className="text-base font-bold text-[#092E69]">
+                <h3 className="mt-1 text-base font-bold text-[#092E69]">
                   {req.general_service_required} — Patient: {req.patient_name}
                 </h3>
               </div>
-              <span className="text-xs font-bold uppercase tracking-wide text-[#092E69]">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#092E69] shrink-0">
                 {req.status.replace('_', ' ')}
               </span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3 text-xs text-slate-600">
-              <p>Requester: {req.requester_name} ({req.requester_phone})</p>
-              <p>Location: {req.patient_location}</p>
-              <p>Preferred Date: {req.preferred_date || 'Flexible'} {req.preferred_time || ''}</p>
+            <div className="grid gap-3 sm:grid-cols-3 rounded-xl bg-[#F3F7FA] p-3.5 text-xs text-slate-700">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">Requester</p>
+                <p className="mt-0.5 font-medium text-[#092E69]">
+                  {req.requester_name} ({req.requester_phone})
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">Patient Location</p>
+                <p className="mt-0.5 font-medium text-[#092E69]">{req.patient_location}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">Preferred Schedule</p>
+                <p className="mt-0.5 font-medium text-[#092E69] tabular-nums">
+                  {req.preferred_date || 'Flexible'} {req.preferred_time || ''}
+                </p>
+              </div>
             </div>
             {req.general_care_requirements && (
-              <p className="text-xs text-slate-700">{req.general_care_requirements}</p>
+              <p className="text-xs leading-relaxed text-slate-700">{req.general_care_requirements}</p>
             )}
             {req.rejection_reason && (
-              <p className="text-xs text-red-700 bg-red-50 rounded p-2">
+              <p className="text-xs text-red-700 bg-red-50 rounded-lg p-3">
                 Rejection Reason: {req.rejection_reason}
               </p>
             )}
 
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
               {req.status !== 'rejected' && req.status !== 'confirmed' && (
                 <>
                   <button
                     type="button"
                     onClick={() => void handleConfirmAndConvert(req)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Confirm &amp; Assign
@@ -579,21 +607,21 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => void updateRequestStatus(req, 'info_requested', 'Requested more info')}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#092E69] cursor-pointer"
+                    className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] transition-colors cursor-pointer"
                   >
                     Request Info
                   </button>
                   <button
                     type="button"
                     onClick={() => setRejectTarget(req)}
-                    className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                    className="rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                   >
                     Reject with Reason
                   </button>
                 </>
               )}
             </div>
-          </div>
+          </article>
         ))
       )}
 

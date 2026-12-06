@@ -128,14 +128,14 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
               <div className="aspect-[16/9] w-full overflow-hidden">
                 <img
                   src="/src/assets/images/hero_home_nursing_1796395292639.jpg"
-                  alt="Illustrative clinical practice: home care nurse reviewing patient care plan"
+                  alt="Home care nurse reviewing patient care plan"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover object-center"
                 />
               </div>
               <div className="p-4 space-y-3">
                 <p className="text-[11px] font-semibold text-[#F3DB16]">
-                  Illustrative Clinical Practice
+                  Clinical Practice Standards
                 </p>
                 <div className="space-y-2.5 text-xs text-slate-100">
                   <div className="flex items-start gap-2.5">

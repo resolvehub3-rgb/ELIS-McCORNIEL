@@ -11,6 +11,10 @@ import {
   dispatchSasuSyncSms,
   verifySasuSyncHmacSignature,
 } from './src/server/smsService.js';
+import {
+  ComplianceServiceError,
+  lookupHealthcareComplianceUpdates,
+} from './src/server/complianceService.js';
 import { generateReferenceCode } from './src/utils/healthcare.js';
 
 dotenv.config();
@@ -50,6 +54,47 @@ async function authenticateCaller(req: Request, supabaseAdmin: SupabaseClient) {
 
   if (!profile || profile.account_status !== 'active') return null;
   return { user: userRes.user, profile };
+}
+
+async function authenticateCallerFlexible(req: Request) {
+  const supabaseAdmin = getSupabaseAdmin();
+  if (supabaseAdmin) {
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    return { caller, supabaseAdmin };
+  }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return { caller: null, supabaseAdmin: null };
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const url = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim() || '';
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
+  if (!url || !anonKey) {
+    return { caller: null, supabaseAdmin: null };
+  }
+
+  const scopedClient = createClient(url, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+
+  const { data: userRes, error } = await scopedClient.auth.getUser(token);
+  if (error || !userRes.user) {
+    return { caller: null, supabaseAdmin: null };
+  }
+
+  const { data: profile } = await scopedClient
+    .from('profiles')
+    .select('*')
+    .eq('id', userRes.user.id)
+    .maybeSingle();
+
+  if (!profile || profile.account_status !== 'active') {
+    return { caller: null, supabaseAdmin: null };
+  }
+
+  return { caller: { user: userRes.user, profile }, supabaseAdmin: null };
 }
 
 function sha256Hex(value: string): string {
@@ -154,6 +199,18 @@ async function startServer() {
         dbSchemaReady = true;
         hasInitialAdmin = (count ?? 0) > 0;
       }
+    } else {
+      const supabasePublic = getSupabasePublic();
+      if (supabasePublic) {
+        const { data: rpcStatus, error: rpcErr } = await supabasePublic.rpc(
+          'get_initial_setup_status'
+        );
+        if (!rpcErr && rpcStatus && typeof rpcStatus === 'object') {
+          const parsed = rpcStatus as { db_schema_ready?: boolean; has_initial_admin?: boolean };
+          dbSchemaReady = Boolean(parsed.db_schema_ready);
+          hasInitialAdmin = Boolean(parsed.has_initial_admin);
+        }
+      }
     }
 
     res.json({
@@ -228,6 +285,7 @@ async function startServer() {
     });
 
     if (profileErr) {
+      await supabaseAdmin.auth.admin.deleteUser(userRes.user.id);
       return res.status(500).json({ error: profileErr.message });
     }
 
@@ -245,7 +303,8 @@ async function startServer() {
 
   // Public Service Request submission with DB persistence + admin notifications + SasuSync SMS
   app.post('/api/public/service-request', async (req: Request, res: Response) => {
-    const supabase = getSupabaseAdmin() || getSupabasePublic();
+    const supabaseAdmin = getSupabaseAdmin();
+    const supabase = supabaseAdmin || getSupabasePublic();
     if (!supabase) {
       return res.status(503).json({
         code: 'SUPABASE_NOT_CONFIGURED',
@@ -281,33 +340,42 @@ async function startServer() {
     }
 
     const requestReference = generateReferenceCode('EMC-REQ');
+    const rowPayload = {
+      request_reference: requestReference,
+      requester_name: body.requester_name.trim(),
+      requester_phone: body.requester_phone.trim(),
+      requester_email: body.requester_email?.trim() || null,
+      patient_name: body.patient_name.trim(),
+      general_service_required: body.general_service_required.trim(),
+      patient_location: body.patient_location.trim(),
+      preferred_date: body.preferred_date || null,
+      preferred_time: body.preferred_time?.trim() || null,
+      general_care_requirements: body.general_care_requirements?.trim() || null,
+      additional_notes: body.additional_notes?.trim() || null,
+      privacy_consent_accepted: true,
+      status: 'pending' as const,
+    };
 
-    const { data, error } = await supabase
-      .from('service_requests')
-      .insert({
-        request_reference: requestReference,
-        requester_name: body.requester_name.trim(),
-        requester_phone: body.requester_phone.trim(),
-        requester_email: body.requester_email?.trim() || null,
-        patient_name: body.patient_name.trim(),
-        general_service_required: body.general_service_required.trim(),
-        patient_location: body.patient_location.trim(),
-        preferred_date: body.preferred_date || null,
-        preferred_time: body.preferred_time?.trim() || null,
-        general_care_requirements: body.general_care_requirements?.trim() || null,
-        additional_notes: body.additional_notes?.trim() || null,
-        privacy_consent_accepted: true,
-        status: 'pending',
-      })
-      .select()
-      .single();
-
-    if (error) {
-      return res.status(500).json({ error: error.message });
+    let insertedRecord: Record<string, unknown> | null = null;
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('service_requests')
+        .insert(rowPayload)
+        .select()
+        .single();
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+      insertedRecord = data as Record<string, unknown>;
+    } else {
+      const { error } = await supabase.from('service_requests').insert(rowPayload);
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
-    if (supabaseAdmin) {
+    if (supabaseAdmin && insertedRecord) {
+      const recordId = String(insertedRecord.id || requestReference);
       await createInAppNotificationsForAdmins(supabaseAdmin, {
         event_name: 'new_service_request',
         category: 'Service Requests',
@@ -319,20 +387,21 @@ async function startServer() {
       await dispatchSasuSyncSms(supabaseAdmin, {
         event_name: 'service_request_confirmation',
         recipient_type: 'requester',
-        recipient_reference: data.id,
+        recipient_reference: recordId,
         phone_number: body.requester_phone.trim(),
         message_category: 'service_request',
         message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare service request (${requestReference}) has been received. Our team will contact you shortly.`,
-        idempotency_key: `req_confirm_${data.id}`,
+        idempotency_key: `req_confirm_${recordId}`,
       });
     }
 
-    return res.status(201).json({ request_reference: requestReference, record: data });
+    return res.status(201).json({ request_reference: requestReference, record: insertedRecord });
   });
 
   // Public Contact Enquiry submission
   app.post('/api/public/contact', async (req: Request, res: Response) => {
-    const supabase = getSupabaseAdmin() || getSupabasePublic();
+    const supabaseAdmin = getSupabaseAdmin();
+    const supabase = supabaseAdmin || getSupabasePublic();
     if (!supabase) {
       return res.status(503).json({
         code: 'SUPABASE_NOT_CONFIGURED',
@@ -352,24 +421,33 @@ async function startServer() {
       return res.status(400).json({ error: 'Name, phone, subject, and message are required.' });
     }
 
-    const { data, error } = await supabase
-      .from('contact_enquiries')
-      .insert({
-        name: name.trim(),
-        phone: phone.trim(),
-        email: email?.trim() || null,
-        subject: subject.trim(),
-        message: message.trim(),
-        status: 'new',
-      })
-      .select()
-      .single();
+    const rowPayload = {
+      name: name.trim(),
+      phone: phone.trim(),
+      email: email?.trim() || null,
+      subject: subject.trim(),
+      message: message.trim(),
+      status: 'new' as const,
+    };
 
-    if (error) {
-      return res.status(500).json({ error: error.message });
+    let insertedRecord: Record<string, unknown> | null = null;
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('contact_enquiries')
+        .insert(rowPayload)
+        .select()
+        .single();
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+      insertedRecord = data as Record<string, unknown>;
+    } else {
+      const { error } = await supabase.from('contact_enquiries').insert(rowPayload);
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
     if (supabaseAdmin) {
       await createInAppNotificationsForAdmins(supabaseAdmin, {
         event_name: 'new_contact_enquiry',
@@ -380,12 +458,13 @@ async function startServer() {
       });
     }
 
-    return res.status(201).json({ record: data });
+    return res.status(201).json({ status: 'submitted', record: insertedRecord });
   });
 
   // Public Recruitment Application submission
   app.post('/api/public/recruitment', async (req: Request, res: Response) => {
-    const supabase = getSupabaseAdmin() || getSupabasePublic();
+    const supabaseAdmin = getSupabaseAdmin();
+    const supabase = supabaseAdmin || getSupabasePublic();
     if (!supabase) {
       return res.status(503).json({
         code: 'SUPABASE_NOT_CONFIGURED',
@@ -416,29 +495,38 @@ async function startServer() {
     }
 
     const appRef = generateReferenceCode('EMC-REC');
-    const { data, error } = await supabase
-      .from('recruitment_applications')
-      .insert({
-        application_reference: appRef,
-        applicant_name: body.applicant_name.trim(),
-        phone: body.phone.trim(),
-        email: body.email?.trim() || null,
-        profession: body.profession,
-        qualifications: body.qualifications.trim(),
-        years_experience: body.years_experience ?? null,
-        experience_summary: body.experience_summary.trim(),
-        supporting_document_path: body.supporting_document_path || null,
-        additional_info: body.additional_info?.trim() || null,
-        status: 'submitted',
-      })
-      .select()
-      .single();
+    const rowPayload = {
+      application_reference: appRef,
+      applicant_name: body.applicant_name.trim(),
+      phone: body.phone.trim(),
+      email: body.email?.trim() || null,
+      profession: body.profession,
+      qualifications: body.qualifications.trim(),
+      years_experience: body.years_experience ?? null,
+      experience_summary: body.experience_summary.trim(),
+      supporting_document_path: body.supporting_document_path || null,
+      additional_info: body.additional_info?.trim() || null,
+      status: 'submitted' as const,
+    };
 
-    if (error) {
-      return res.status(500).json({ error: error.message });
+    let insertedRecord: Record<string, unknown> | null = null;
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from('recruitment_applications')
+        .insert(rowPayload)
+        .select()
+        .single();
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+      insertedRecord = data as Record<string, unknown>;
+    } else {
+      const { error } = await supabase.from('recruitment_applications').insert(rowPayload);
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
     if (supabaseAdmin) {
       await createInAppNotificationsForAdmins(supabaseAdmin, {
         event_name: 'new_recruitment_application',
@@ -449,7 +537,7 @@ async function startServer() {
       });
     }
 
-    return res.status(201).json({ application_reference: appRef, record: data });
+    return res.status(201).json({ application_reference: appRef, record: insertedRecord });
   });
 
   // Verify Staff Activation Token (GET) and Complete Activation (POST)
@@ -842,6 +930,53 @@ async function startServer() {
     });
 
     return res.status(201).json({ status: 'created', id: authData.user.id });
+  });
+
+  // Protected Admin Endpoint: Live Healthcare Industry Compliance Lookup via Gemini + Google Search Grounding
+  app.post('/api/admin/compliance-lookup', async (req: Request, res: Response) => {
+    const { caller, supabaseAdmin } = await authenticateCallerFlexible(req);
+    if (!caller || !['super_admin', 'admin'].includes(caller.profile.role)) {
+      return res.status(403).json({ error: 'Authorised administrator access required.' });
+    }
+
+    const { query, focusArea } = req.body as {
+      query?: string;
+      focusArea?: string;
+    };
+
+    if (typeof query !== 'string' || !query.trim()) {
+      return res.status(400).json({ error: 'Please provide a healthcare compliance search query.' });
+    }
+
+    try {
+      const result = await lookupHealthcareComplianceUpdates({
+        query,
+        focusArea,
+      });
+
+      if (supabaseAdmin) {
+        await supabaseAdmin.from('audit_logs').insert({
+          actor_profile_id: caller.profile.id,
+          actor_role: caller.profile.role,
+          action: 'compliance_grounding_lookup',
+          entity_type: 'compliance_research',
+          details: {
+            query: result.query,
+            focusArea: result.focusArea,
+            sourceCount: result.sources.length,
+          },
+        });
+      }
+
+      return res.json(result);
+    } catch (err) {
+      if (err instanceof ComplianceServiceError) {
+        return res.status(err.statusCode).json({ error: err.message });
+      }
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to retrieve compliance updates.',
+      });
+    }
   });
 
   const httpServer = http.createServer(app);

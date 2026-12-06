@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CalendarPlus, CheckCircle2, Plus, Send, ShieldAlert, UserCheck, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Calendar,
+  CalendarPlus,
+  Plus,
+  Send,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -161,8 +170,12 @@ export const StaffModule: React.FC<StaffModuleProps> = ({ staff, onRefresh, onNo
       </div>
 
       {showForm && (
-        <form onSubmit={handleCreateStaff} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-          <h2 className="text-sm font-bold text-[#092E69]">Add Healthcare Professional</h2>
+        <AdminSurfaceCard
+          title="Add Healthcare Professional"
+          subtitle="Credentials remain pending activation until assigned to a patient care arrangement"
+          icon={UserCheck}
+        >
+          <form onSubmit={handleCreateStaff} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <input
               type="text"
@@ -264,20 +277,28 @@ export const StaffModule: React.FC<StaffModuleProps> = ({ staff, onRefresh, onNo
               Save Professional
             </button>
           </div>
-        </form>
+          </form>
+        </AdminSurfaceCard>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+      <AdminSurfaceCard
+        title="Healthcare Professionals Roster"
+        subtitle={`${staff.length} registered profiles`}
+        icon={UserCheck}
+        noPadding
+      >
         {staff.length === 0 ? (
-          <div className="p-10 text-center space-y-2">
-            <p className="text-sm font-bold text-[#092E69]">No healthcare professionals added yet</p>
-            <p className="text-xs text-slate-500">
-              Add nurses, doctors, physiotherapists, or dieticians to assign them to patient care.
-            </p>
-          </div>
+          <AdminEmptyState
+            icon={UserCheck}
+            title="No healthcare professionals added yet"
+            description="Add nurses, doctors, physiotherapists, or dieticians to assign them to patient care."
+            actionLabel="Add Professional"
+            onAction={() => setShowForm(true)}
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Code</th>
                 <th className="px-4 py-3 font-semibold">Name</th>
@@ -327,10 +348,11 @@ export const StaffModule: React.FC<StaffModuleProps> = ({ staff, onRefresh, onNo
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
     </div>
   );
 };
@@ -724,8 +746,12 @@ export const SchedulingModule: React.FC<SchedulingModuleProps> = ({
       </div>
 
       {showShiftForm && (
-        <form onSubmit={handleCreateShift} className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
-          <h2 className="text-sm font-bold text-[#092E69]">Schedule Shift (Ghana Time — Africa/Accra)</h2>
+        <AdminSurfaceCard
+          title="Schedule Shift (Ghana Time — Africa/Accra)"
+          subtitle="Automatic overlap and minimum rest-period conflict enforcement"
+          icon={CalendarPlus}
+        >
+          <form onSubmit={handleCreateShift} className="space-y-4">
           {conflictWarning && (
             <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
               <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -832,20 +858,28 @@ export const SchedulingModule: React.FC<SchedulingModuleProps> = ({
               Save Shift
             </button>
           </div>
-        </form>
+          </form>
+        </AdminSurfaceCard>
       )}
 
-      <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+      <AdminSurfaceCard
+        title="Shift Roster & Coverage"
+        subtitle={`${visibleShifts.length} shifts matching current filter`}
+        icon={Calendar}
+        noPadding
+      >
         {visibleShifts.length === 0 ? (
-          <div className="p-10 text-center space-y-2">
-            <p className="text-sm font-bold text-[#092E69]">No shifts scheduled yet</p>
-            <p className="text-xs text-slate-500">
-              Schedule day, night, overnight, or recurring visits with automatic conflict checks.
-            </p>
-          </div>
+          <AdminEmptyState
+            icon={Calendar}
+            title="No shifts scheduled yet"
+            description="Schedule day, night, overnight, or recurring visits with automatic conflict checks."
+            actionLabel="Schedule Shift / Visit"
+            onAction={() => setShowShiftForm(true)}
+          />
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Patient</th>
                 <th className="px-4 py-3 font-semibold">Shift</th>
@@ -872,10 +906,11 @@ export const SchedulingModule: React.FC<SchedulingModuleProps> = ({
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </AdminSurfaceCard>
     </div>
   );
 };

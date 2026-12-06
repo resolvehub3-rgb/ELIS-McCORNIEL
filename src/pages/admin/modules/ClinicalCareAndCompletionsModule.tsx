@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Check, Eye, RotateCcw } from 'lucide-react';
+import { Activity, Check, ClipboardCheck, Eye, FileText, RotateCcw, Stethoscope } from 'lucide-react';
+import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -68,81 +69,102 @@ export const CareManagementModule: React.FC<CareManagementModuleProps> = ({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      <form onSubmit={handleSaveCarePlan} className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-        <h2 className="text-sm font-bold text-[#092E69]">Create Patient Care Plan</h2>
-        <select
-          required
-          value={patientId}
-          onChange={(e) => setPatientId(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="min-w-0 lg:col-span-5">
+        <AdminSurfaceCard
+          title="Create Patient Care Plan"
+          subtitle="Define clinical objectives and authorised home care instructions"
+          icon={ClipboardCheck}
         >
-          <option value="">Select Patient *</option>
-          {patients.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name} ({p.patient_code})
-            </option>
-          ))}
-        </select>
-        <input
-          type="text"
-          required
-          placeholder="Care Plan Title *"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-        />
-        <textarea
-          rows={3}
-          required
-          placeholder="Care Objectives *"
-          value={objectives}
-          onChange={(e) => setObjectives(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-        />
-        <textarea
-          rows={3}
-          required
-          placeholder="Authorised Care Instructions *"
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-        />
-        <button
-          type="submit"
-          className="w-full rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-        >
-          Save Care Plan
-        </button>
-      </form>
+          <form onSubmit={handleSaveCarePlan} className="space-y-3.5">
+            <select
+              required
+              value={patientId}
+              onChange={(e) => setPatientId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            >
+              <option value="">Select Patient *</option>
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name} ({p.patient_code})
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Care Plan Title *"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <textarea
+              rows={3}
+              required
+              placeholder="Care Objectives *"
+              value={objectives}
+              onChange={(e) => setObjectives(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <textarea
+              rows={3}
+              required
+              placeholder="Authorised Care Instructions *"
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs focus:border-[#079D8B] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="w-full rounded-lg bg-[#092E69] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer"
+            >
+              Save Care Plan
+            </button>
+          </form>
+        </AdminSurfaceCard>
+      </div>
 
-      <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-6 space-y-3">
-        <h2 className="text-sm font-bold text-[#092E69]">Care Arrangements Lifecycle</h2>
-        {arrangements.length === 0 ? (
-          <p className="text-xs text-slate-500">No care arrangements active yet.</p>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {arrangements.map((arr) => (
-              <div key={arr.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                <div>
-                  <p className="font-bold text-[#092E69]">{arr.title}</p>
-                  <p className="text-slate-500">
-                    {arr.arrangement_code} · {arr.patients?.full_name} · {arr.status}
-                  </p>
+      <div className="min-w-0 lg:col-span-7">
+        <AdminSurfaceCard
+          title="Care Arrangements Lifecycle"
+          subtitle={`${arrangements.length} care arrangements recorded`}
+          icon={Activity}
+          noPadding
+        >
+          {arrangements.length === 0 ? (
+            <AdminEmptyState
+              icon={Activity}
+              title="No care arrangements active yet"
+              description="Confirm a service request to establish an ongoing or scheduled patient care arrangement."
+            />
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {arrangements.map((arr) => (
+                <div
+                  key={arr.id}
+                  className="px-5 py-4 sm:px-6 flex items-center justify-between gap-3 text-xs hover:bg-[#F3F7FA]/60 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-[#092E69] truncate">{arr.title}</p>
+                    <p className="mt-0.5 text-slate-500 truncate">
+                      {arr.arrangement_code} · {arr.patients?.full_name} ·{' '}
+                      <span className="capitalize font-medium text-[#079D8B]">{arr.status}</span>
+                    </p>
+                  </div>
+                  {arr.status === 'active' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCloseArrangement(arr)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] shrink-0 cursor-pointer"
+                    >
+                      Close Arrangement
+                    </button>
+                  )}
                 </div>
-                {arr.status === 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleCloseArrangement(arr)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-slate-50 cursor-pointer"
-                  >
-                    Close Arrangement
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </AdminSurfaceCard>
       </div>
     </div>
   );
@@ -276,18 +298,31 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
   return (
     <div className="space-y-8">
       {/* Pending Service Completion Approvals */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-bold text-[#092E69]">
-          Service Completion Review Queue ({completions.filter((c) => c.status === 'pending_review').length} pending)
-        </h2>
+      <section className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-[#092E69]">
+            Service Completion Review Queue (
+            <span className="tabular-nums">
+              {completions.filter((c) => c.status === 'pending_review').length}
+            </span>{' '}
+            pending)
+          </h2>
+        </div>
         {completions.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
-            No service completion submissions awaiting review.
-          </div>
+          <AdminSurfaceCard>
+            <AdminEmptyState
+              icon={Stethoscope}
+              title="No service completion submissions awaiting review"
+              description="Shift and visit completions submitted by healthcare professionals will appear here for verification."
+            />
+          </AdminSurfaceCard>
         ) : (
           <div className="space-y-3">
             {completions.map((c) => (
-              <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
+              <article
+                key={c.id}
+                className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-[#092E69]">
                     {c.shifts?.shift_label || 'Shift'} · Patient: {c.patients?.full_name} · Staff:{' '}
@@ -297,16 +332,16 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                     {c.status.replace('_', ' ')}
                   </span>
                 </div>
-                <p className="text-xs text-slate-700">{c.completion_notes}</p>
+                <p className="text-xs leading-relaxed text-slate-700">{c.completion_notes}</p>
                 <p className="text-[11px] text-slate-400 tabular-nums">
                   Submitted {formatGhanaDateTime(c.created_at)} · Attempt #{c.submission_number}
                 </p>
                 {c.status === 'pending_review' && (
-                  <div className="flex flex-wrap gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => void handleApproveCompletion(c)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#079D8B] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Approve Visit / Shift
@@ -314,30 +349,37 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                     <button
                       type="button"
                       onClick={() => setReturnTarget(c)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-700 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       Return with Reason
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             ))}
           </div>
         )}
       </section>
 
       {/* Clinical Reports Queue */}
-      <section className="space-y-3">
+      <section className="space-y-3.5">
         <h2 className="text-sm font-bold text-[#092E69]">Clinical Reports Review</h2>
         {reports.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-xs text-slate-500">
-            No clinical reports submitted yet.
-          </div>
+          <AdminSurfaceCard>
+            <AdminEmptyState
+              icon={FileText}
+              title="No clinical reports submitted yet"
+              description="Structured nursing, doctor, physiotherapy, and dietician notes appear here for administrative review."
+            />
+          </AdminSurfaceCard>
         ) : (
           <div className="space-y-3">
             {reports.map((rep) => (
-              <div key={rep.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
+              <article
+                key={rep.id}
+                className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-mono font-bold text-[#092E69]">
                     {rep.report_reference} · {rep.report_scope.toUpperCase()} · {rep.profession}
@@ -347,23 +389,23 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                   </span>
                 </div>
                 <p className="text-xs text-slate-600">
-                  Patient: <strong>{rep.patients?.full_name}</strong> · Author:{' '}
+                  Patient: <strong className="text-[#092E69]">{rep.patients?.full_name}</strong> · Author:{' '}
                   {rep.staff_profiles?.full_name} · Date: {formatGhanaDate(rep.report_date)}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-2 rounded-lg bg-[#F3F7FA] p-3 text-xs">
+                <div className="grid gap-3 sm:grid-cols-2 rounded-xl bg-[#F3F7FA] p-4 text-xs">
                   {Object.entries(rep.structured_content || {}).map(([k, v]) => (
                     <div key={k}>
                       <p className="font-semibold text-[#092E69] capitalize">{k.replace(/_/g, ' ')}</p>
-                      <p className="text-slate-700">{v || '—'}</p>
+                      <p className="mt-0.5 text-slate-700">{v || '—'}</p>
                     </div>
                   ))}
                 </div>
                 {rep.status !== 'reviewed' && (
-                  <div className="flex flex-wrap gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => void handleReviewReport(rep, 'reviewed', true)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#079D8B] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                     >
                       <Eye className="h-3.5 w-3.5" />
                       Approve &amp; Share Summary with Family
@@ -371,20 +413,20 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                     <button
                       type="button"
                       onClick={() => void handleReviewReport(rep, 'reviewed', false)}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] cursor-pointer"
+                      className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] transition-colors cursor-pointer"
                     >
                       Approve (Internal Only)
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleReviewReport(rep, 'requires_followup', false)}
-                      className="rounded-lg border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-800 cursor-pointer"
+                      className="rounded-lg border border-amber-300 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
                     >
                       Flag Follow-Up
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             ))}
           </div>
         )}

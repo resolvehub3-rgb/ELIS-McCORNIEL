@@ -575,3 +575,91 @@ CREATE POLICY "audit_logs_admin_read" ON public.audit_logs
 
 CREATE POLICY "audit_logs_admin_insert" ON public.audit_logs
   FOR INSERT WITH CHECK (public.is_admin() OR auth.uid() IS NOT NULL);
+
+-- ============================================================================
+-- INITIAL SUPER ADMINISTRATOR SETUP STATUS & ONE-TIME ATOMIC CLAIM
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.get_initial_setup_status()
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT jsonb_build_object(
+    'db_schema_ready', TRUE,
+    'has_initial_admin', EXISTS (
+      SELECT 1 FROM public.profiles WHERE role IN ('super_admin', 'admin')
+    )
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.get_initial_setup_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_initial_setup_status() TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.claim_initial_super_admin(
+  p_full_name TEXT,
+  p_phone TEXT DEFAULT NULL
+)
+RETURNS public.profiles
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_email TEXT;
+  v_profile public.profiles;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required to complete initial administrator setup.';
+  END IF;
+
+  IF p_full_name IS NULL OR length(btrim(p_full_name)) = 0 THEN
+    RAISE EXCEPTION 'Administrator full name is required.';
+  END IF;
+
+  -- Serialise concurrent first-setup attempts
+  PERFORM pg_advisory_xact_lock(hashtext('elis_mccorniel_initial_admin'));
+
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE role IN ('super_admin', 'admin')) THEN
+    RAISE EXCEPTION 'An administrator account already exists. Initial setup is locked.';
+  END IF;
+
+  SELECT email INTO v_email FROM auth.users WHERE id = v_uid;
+
+  INSERT INTO public.profiles (id, email, phone, full_name, role, account_status)
+  VALUES (
+    v_uid,
+    lower(btrim(v_email)),
+    NULLIF(btrim(COALESCE(p_phone, '')), ''),
+    btrim(p_full_name),
+    'super_admin',
+    'active'
+  )
+  RETURNING * INTO v_profile;
+
+  INSERT INTO public.audit_logs (
+    actor_profile_id,
+    actor_role,
+    action,
+    entity_type,
+    entity_id,
+    details
+  )
+  VALUES (
+    v_uid,
+    'super_admin',
+    'initial_super_admin_provisioned',
+    'profiles',
+    v_uid,
+    jsonb_build_object('email', lower(btrim(v_email)))
+  );
+
+  RETURN v_profile;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_initial_super_admin(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_initial_super_admin(TEXT, TEXT) TO authenticated;
+

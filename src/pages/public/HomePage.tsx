@@ -34,7 +34,7 @@ const HERO_SLIDES = [
     subtitle:
       'Licensed nurses supporting post-operative recovery, vital monitoring, wound care, and daily clinical routines under coordinated oversight.',
     image: '/src/assets/images/hero_home_nursing_1796395292639.jpg',
-    alt: 'Illustrative demonstration: registered nurse checking blood pressure of an elderly patient at home',
+    alt: 'Registered nurse checking blood pressure of an elderly patient at home',
   },
   {
     id: 'doctor',
@@ -43,7 +43,7 @@ const HERO_SLIDES = [
     subtitle:
       'Attentive medical doctors conducting home evaluations, care plan reviews, and clear communication with patients and family representatives.',
     image: '/src/assets/images/hero_doctor_consultation_1796395293180.jpg',
-    alt: 'Illustrative demonstration: medical doctor consulting with family members at a home table',
+    alt: 'Medical doctor consulting with family members at a home table',
   },
   {
     id: 'physio',
@@ -52,7 +52,7 @@ const HERO_SLIDES = [
     subtitle:
       'Qualified physiotherapists delivering progressive strength, stroke rehabilitation, and joint mobility sessions tailored to each patient.',
     image: '/src/assets/images/hero_physiotherapy_1796395293450.jpg',
-    alt: 'Illustrative demonstration: physiotherapist assisting an adult patient with arm rehabilitation',
+    alt: 'Physiotherapist assisting an adult patient with arm rehabilitation',
   },
   {
     id: 'dietician',
@@ -61,7 +61,7 @@ const HERO_SLIDES = [
     subtitle:
       'Clinical dieticians designing sustainable nutrition plans for chronic condition management, recovery, and healthy ageing.',
     image: '/src/assets/images/hero_dietician_nutrition_1796395292948.jpg',
-    alt: 'Illustrative demonstration: clinical dietician reviewing a nutrition plan with a patient',
+    alt: 'Clinical dietician reviewing a nutrition plan with a patient',
   },
   {
     id: 'elderly',
@@ -70,7 +70,7 @@ const HERO_SLIDES = [
     subtitle:
       'Continuous care arrangements backed by shift scheduling, verified attendance, and authorised updates for families.',
     image: '/src/assets/images/hero_elderly_family_care_1796395293766.jpg',
-    alt: 'Illustrative demonstration: care nurse walking with an elderly gentleman on a residential veranda',
+    alt: 'Care nurse walking with an elderly gentleman on a residential veranda',
   },
 ];
 
@@ -274,7 +274,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
               className="max-w-2xl space-y-5"
             >
               <p className="text-xs font-semibold tracking-wide text-[#F3DB16]">
-                {slide.kicker} · Illustrative Care Demonstration
+                {slide.kicker}
               </p>
               <h1 className="text-3xl sm:text-5xl font-bold leading-tight text-white [text-wrap:balance]">
                 {slide.title}
@@ -664,47 +664,15 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
           </div>
 
           {filteredMedia.length === 0 ? (
-            <div className="space-y-8">
-              <div className="rounded-xl border border-slate-200 bg-[#F3F7FA] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-base font-bold text-[#092E69]">
-                    No Published Videos in This Category Yet
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Administrators can upload and publish staff introduction and service demonstration
-                    videos from Media Management.
-                  </p>
-                </div>
-                <span className="text-xs font-semibold text-[#079D8B] whitespace-nowrap">
-                  Illustrative Service Gallery Below
-                </span>
-              </div>
-
-              {/* Illustrative visual demonstration assets clearly labelled */}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {HERO_SLIDES.slice(0, 3).map((demo) => (
-                  <div
-                    key={demo.id}
-                    className="rounded-xl border border-slate-200 bg-white overflow-hidden"
-                  >
-                    <div className="aspect-video bg-slate-100 overflow-hidden">
-                      <img
-                        src={demo.image}
-                        alt={demo.alt}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="p-4">
-                      <p className="text-xs font-medium text-slate-500">
-                        Illustrative Demonstration · {demo.kicker}
-                      </p>
-                      <h4 className="mt-1 text-sm font-bold text-[#092E69]">{demo.title}</h4>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="rounded-xl border border-slate-200 bg-[#F3F7FA] p-8 text-center">
+              <Video className="mx-auto h-8 w-8 text-[#079D8B]" />
+              <h3 className="mt-3 text-base font-bold text-[#092E69]">
+                No Published Videos in This Category Yet
+              </h3>
+              <p className="mx-auto mt-2 max-w-lg text-sm text-slate-600">
+                Administrators can upload and publish staff introductions and service videos from
+                Media Management.
+              </p>
             </div>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -738,10 +706,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     </div>
                   </button>
                   <div className="p-5 space-y-2 flex-1">
-                    <p className="text-xs text-slate-500">
-                      {item.category}
-                      {item.is_illustrative_demo ? ' · Illustrative Demonstration' : ''}
-                    </p>
+                    <p className="text-xs text-slate-500">{item.category}</p>
                     <h3 className="text-base font-bold text-[#092E69]">{item.title}</h3>
                     {item.staff_name_display && (
                       <p className="text-xs font-semibold text-[#079D8B]">

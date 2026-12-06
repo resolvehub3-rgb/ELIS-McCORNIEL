@@ -99,12 +99,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
             </button>
             <motion.button
               type="button"
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+              whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
+              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               className={`inline-flex xl:hidden items-center justify-center rounded-lg border p-2 transition-colors cursor-pointer ${
                 mobileMenuOpen
-                  ? 'border-[#079D8B]/50 bg-[#F3F7FA] text-[#092E69]'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  ? 'border-[#092E69]/40 bg-[#EAF1FA] text-[#092E69]'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-[#092E69]/35'
               }`}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
@@ -116,7 +117,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
 
         <AnimatePresence initial={false}>
           {mobileMenuOpen && (
-            <div className="xl:hidden absolute left-0 right-0 top-full h-[100dvh] z-50">
+            <div className="xl:hidden absolute left-0 right-0 top-full h-[calc(100dvh-100%)] z-50">
               <motion.div
                 key="mobile-nav-backdrop"
                 initial={{ opacity: 0 }}
@@ -124,17 +125,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
                 onClick={() => setMobileMenuOpen(false)}
-                className="absolute inset-0 bg-[#092E69]/35 backdrop-blur-[2px]"
+                className="absolute inset-0 bg-[#092E69]/50 backdrop-blur-[4px]"
                 aria-hidden="true"
               />
               <motion.nav
                 key="mobile-nav-drawer"
                 aria-label="Mobile Navigation"
-                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -12 }}
-                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 mx-3 mt-2 rounded-2xl border border-slate-200 bg-white shadow-2xl max-h-[calc(100dvh-5.5rem)] overflow-y-auto"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -10, scale: 0.985 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.985 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.01 : 0.22,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                className="relative z-10 mx-3 mt-2.5 rounded-2xl border border-[#092E69]/35 bg-white/[0.98] backdrop-blur-xl shadow-[0_28px_56px_-14px_rgba(9,46,105,0.38)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto"
               >
                 <div className="px-4 py-4 space-y-1">
                   {NAV_LINKS.map((item, idx) => (
@@ -144,15 +148,15 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                       initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{
-                        duration: 0.18,
-                        delay: prefersReducedMotion ? 0 : idx * 0.025,
-                        ease: 'easeOut',
+                        duration: 0.16,
+                        delay: prefersReducedMotion ? 0 : idx * 0.024,
+                        ease: [0.16, 1, 0.3, 1],
                       }}
                       onClick={(e) => {
                         e.preventDefault();
                         handleLinkClick(item.path, item.hash);
                       }}
-                      className="block rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-[#F3F7FA] hover:text-[#092E69] transition-colors"
+                      className="block rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-[#EAF1FA] hover:text-[#092E69] transition-colors"
                     >
                       {item.label}
                     </motion.a>

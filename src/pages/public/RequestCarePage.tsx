@@ -22,14 +22,17 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
       </div>
 
       <div className="relative z-10 mx-auto max-w-6xl">
-        <button
-          type="button"
-          onClick={() => onNavigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/');
+          }}
           className="mb-6 inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm hover:bg-white/20 transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to Website</span>
-        </button>
+        </a>
 
         <div className="grid gap-8 lg:grid-cols-12 items-start">
           {/* Editorial context column */}

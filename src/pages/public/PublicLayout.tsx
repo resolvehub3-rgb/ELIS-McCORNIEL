@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AnimatedHamburgerIcon } from '../../components/AnimatedHamburgerIcon';
 import { BrandMark } from '../../components/BrandMark';
@@ -72,7 +73,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
 
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-6 text-sm font-medium text-slate-600"
+            className="hidden xl:flex items-center gap-2 text-[13px] font-semibold text-slate-700"
           >
             {NAV_LINKS.map((item) => (
               <a
@@ -82,7 +83,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                   e.preventDefault();
                   handleLinkClick(item.path, item.hash);
                 }}
-                className="whitespace-nowrap shrink-0 py-1 hover:text-[#092E69] transition-colors"
+                className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200/80 bg-[#F3F7FA] px-3 py-1.5 hover:border-[#079D8B]/50 hover:bg-[#EAF1FA] hover:text-[#092E69] transition-colors"
               >
                 {item.label}
               </a>
@@ -90,13 +91,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleLinkClick('/request-care')}
+            <a
+              href="/request-care"
+              onClick={(e) => {
+                e.preventDefault();
+                handleLinkClick('/request-care');
+              }}
               className="hidden sm:inline-flex items-center justify-center rounded-lg bg-[#079D8B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Request Healthcare Services
-            </button>
+            </a>
             <motion.button
               type="button"
               whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
@@ -117,13 +121,37 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
 
         <AnimatePresence initial={false}>
           {mobileMenuOpen && (
-            <div className="xl:hidden absolute left-0 right-0 top-full h-[calc(100dvh-100%)] z-50">
+            <motion.div
+              key="mobile-nav-overlay"
+              initial="closed"
+              animate="open"
+              exit="closed"
+              variants={{
+                open: {},
+                closed: {
+                  transition: {
+                    when: 'afterChildren',
+                  },
+                },
+              }}
+              className="xl:hidden absolute left-0 right-0 top-full h-[calc(100dvh-100%)] z-50 overflow-hidden"
+            >
               <motion.div
                 key="mobile-nav-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
+                variants={{
+                  open: {
+                    opacity: 1,
+                    transition: { duration: prefersReducedMotion ? 0.01 : 0.24, ease: 'easeOut' },
+                  },
+                  closed: {
+                    opacity: 0,
+                    transition: {
+                      duration: prefersReducedMotion ? 0.01 : 0.24,
+                      delay: prefersReducedMotion ? 0 : 0.05,
+                      ease: 'easeIn',
+                    },
+                  },
+                }}
                 onClick={() => setMobileMenuOpen(false)}
                 className="absolute inset-0 bg-[#092E69]/50 backdrop-blur-[4px]"
                 aria-hidden="true"
@@ -131,48 +159,101 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
               <motion.nav
                 key="mobile-nav-drawer"
                 aria-label="Mobile Navigation"
-                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -10, scale: 0.985 }}
-                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.985 }}
-                transition={{
-                  duration: prefersReducedMotion ? 0.01 : 0.22,
-                  ease: [0.16, 1, 0.3, 1],
+                variants={{
+                  open: {
+                    opacity: 1,
+                    y: 0,
+                    clipPath: 'inset(0% 0% 0% 0% round 16px)',
+                    transition: {
+                      duration: prefersReducedMotion ? 0.01 : 0.34,
+                      ease: [0.22, 1, 0.36, 1],
+                      delayChildren: prefersReducedMotion ? 0 : 0.04,
+                      staggerChildren: prefersReducedMotion ? 0 : 0.03,
+                    },
+                  },
+                  closed: {
+                    opacity: 0,
+                    y: -24,
+                    clipPath: 'inset(0% 0% 100% 0% round 16px)',
+                    transition: {
+                      duration: prefersReducedMotion ? 0.01 : 0.3,
+                      ease: [0.4, 0, 0.2, 1],
+                      delay: prefersReducedMotion ? 0 : 0.03,
+                      staggerChildren: prefersReducedMotion ? 0 : 0.02,
+                      staggerDirection: -1,
+                    },
+                  },
                 }}
-                className="relative z-10 mx-3 mt-2.5 rounded-2xl border border-[#092E69]/35 bg-white/[0.98] backdrop-blur-xl shadow-[0_28px_56px_-14px_rgba(9,46,105,0.38)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto"
+                className="relative z-10 mx-3 mt-2.5 origin-top rounded-2xl border border-[#092E69]/25 bg-[#F3F7FA]/[0.98] backdrop-blur-xl shadow-[0_28px_56px_-14px_rgba(9,46,105,0.38)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto will-change-transform"
               >
-                <div className="px-4 py-4 space-y-1">
-                  {NAV_LINKS.map((item, idx) => (
+                <div className="p-3.5 space-y-2">
+                  {NAV_LINKS.map((item) => (
                     <motion.a
                       key={item.label}
                       href={item.hash}
-                      initial={prefersReducedMotion ? false : { opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{
-                        duration: 0.16,
-                        delay: prefersReducedMotion ? 0 : idx * 0.024,
-                        ease: [0.16, 1, 0.3, 1],
+                      variants={{
+                        open: {
+                          opacity: 1,
+                          y: 0,
+                          transition: {
+                            duration: prefersReducedMotion ? 0.01 : 0.24,
+                            ease: [0.22, 1, 0.36, 1],
+                          },
+                        },
+                        closed: {
+                          opacity: 0,
+                          y: -12,
+                          transition: {
+                            duration: prefersReducedMotion ? 0.01 : 0.16,
+                            ease: [0.4, 0, 1, 1],
+                          },
+                        },
                       }}
                       onClick={(e) => {
                         e.preventDefault();
                         handleLinkClick(item.path, item.hash);
                       }}
-                      className="block rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-[#EAF1FA] hover:text-[#092E69] transition-colors"
+                      className="flex items-center justify-between rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm font-semibold text-[#092E69] shadow-[0_2px_6px_rgba(9,46,105,0.05)] hover:border-[#079D8B]/50 hover:bg-[#EAF1FA] transition-colors"
                     >
-                      {item.label}
+                      <span>{item.label}</span>
+                      <ChevronRight className="h-4 w-4 text-[#079D8B] shrink-0" aria-hidden="true" />
                     </motion.a>
                   ))}
-                  <div className="pt-2 sm:hidden">
-                    <button
-                      type="button"
-                      onClick={() => handleLinkClick('/request-care')}
-                      className="w-full rounded-lg bg-[#079D8B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                  <motion.div
+                    variants={{
+                      open: {
+                        opacity: 1,
+                        y: 0,
+                        transition: {
+                          duration: prefersReducedMotion ? 0.01 : 0.24,
+                          ease: [0.22, 1, 0.36, 1],
+                        },
+                      },
+                      closed: {
+                        opacity: 0,
+                        y: -12,
+                        transition: {
+                          duration: prefersReducedMotion ? 0.01 : 0.16,
+                          ease: [0.4, 0, 1, 1],
+                        },
+                      },
+                    }}
+                    className="pt-1 sm:hidden"
+                  >
+                    <a
+                      href="/request-care"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/request-care');
+                      }}
+                      className="block text-center w-full rounded-xl bg-[#079D8B] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#057D6E] transition-colors cursor-pointer"
                     >
                       Request Healthcare Services
-                    </button>
-                  </div>
+                    </a>
+                  </motion.div>
                 </div>
               </motion.nav>
-            </div>
+            </motion.div>
           )}
         </AnimatePresence>
       </header>
@@ -197,35 +278,70 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
               <h3 className="text-sm font-semibold text-[#F3DB16]">Company & Services</h3>
               <ul className="space-y-2 text-sm text-slate-200">
                 <li>
-                  <button type="button" onClick={() => handleLinkClick('/', '#about')} className="hover:text-white cursor-pointer">
+                  <a
+                    href="/#about"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleLinkClick('/', '#about');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
                     About Us
-                  </button>
+                  </a>
                 </li>
                 <li>
-                  <button type="button" onClick={() => handleLinkClick('/', '#services')} className="hover:text-white cursor-pointer">
+                  <a
+                    href="/#services"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleLinkClick('/', '#services');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
                     Our Services
-                  </button>
+                  </a>
                 </li>
                 <li>
-                  <button type="button" onClick={() => handleLinkClick('/', '#media')} className="hover:text-white cursor-pointer">
+                  <a
+                    href="/#media"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleLinkClick('/', '#media');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
                     Media Gallery
-                  </button>
+                  </a>
                 </li>
                 <li>
-                  <button type="button" onClick={() => handleLinkClick('/careers')} className="hover:text-white cursor-pointer">
-                    Professional Recruitment
-                  </button>
+                  <a
+                    href="/careers"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleLinkClick('/careers');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
+                    Nurse &amp; Healthcare Recruitment
+                  </a>
                 </li>
                 <li>
-                  <button type="button" onClick={() => handleLinkClick('/request-care')} className="hover:text-white cursor-pointer">
+                  <a
+                    href="/request-care"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleLinkClick('/request-care');
+                    }}
+                    className="hover:text-white cursor-pointer"
+                  >
                     Request Healthcare Services
-                  </button>
+                  </a>
                 </li>
               </ul>
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F3DB16]">Contact & Access</h3>
+              <h3 className="text-sm font-semibold text-[#F3DB16]">Contact &amp; Access</h3>
               <div className="space-y-1.5 text-sm text-slate-200">
                 <p>
                   {companySettings?.physical_address || 'Address awaiting administrative configuration'}
@@ -238,13 +354,16 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 </p>
               </div>
               <div className="pt-3 border-t border-white/15">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/portal/login')}
+                <a
+                  href="/portal/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/portal/login');
+                  }}
                   className="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
                 >
                   Account Sign In
-                </button>
+                </a>
               </div>
             </div>
           </div>

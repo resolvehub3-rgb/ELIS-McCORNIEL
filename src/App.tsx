@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { supabase } from './lib/supabase';
-import type { CompanySettings } from './types/database';
+import type { CompanySettings, ServiceDefinition } from './types/database';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { SeoHeadManager } from './components/SeoHeadManager';
 import { WhatsAppFloatingWidget } from './components/WhatsAppFloatingWidget';
 import { PublicLayout } from './pages/public/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
@@ -18,6 +19,7 @@ const AppRouter: React.FC = () => {
   const { profile, loading, systemStatus } = useAuth();
   const [path, setPath] = useState(() => window.location.pathname || '/');
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
+  const [publishedServices, setPublishedServices] = useState<ServiceDefinition[]>([]);
 
   const navigate = useCallback((nextPath: string) => {
     window.history.pushState({}, '', nextPath);
@@ -33,8 +35,16 @@ const AppRouter: React.FC = () => {
 
   const loadCompanySettings = useCallback(async () => {
     if (!supabase || !systemStatus?.dbSchemaReady) return;
-    const { data } = await supabase.from('company_settings').select('*').limit(1).maybeSingle();
-    if (data) setCompanySettings(data as CompanySettings);
+    const [settingsRes, servicesRes] = await Promise.all([
+      supabase.from('company_settings').select('*').limit(1).maybeSingle(),
+      supabase
+        .from('services')
+        .select('*')
+        .eq('is_published', true)
+        .order('display_order', { ascending: true }),
+    ]);
+    if (settingsRes.data) setCompanySettings(settingsRes.data as CompanySettings);
+    if (servicesRes.data) setPublishedServices(servicesRes.data as ServiceDefinition[]);
   }, [systemStatus?.dbSchemaReady]);
 
   useEffect(() => {
@@ -100,29 +110,20 @@ const AppRouter: React.FC = () => {
     />
   );
 
+  const seoManager = (
+    <SeoHeadManager
+      path={path}
+      companySettings={companySettings}
+      services={publishedServices}
+    />
+  );
+
   // Protected Route Guards (also enforced at PostgreSQL RLS + API layer)
   if (path.startsWith('/admin')) {
     if (!profile || profile.account_status !== 'active' || !['super_admin', 'admin'].includes(profile.role)) {
       return (
         <>
-          <PortalLoginPage onNavigate={navigate} />
-          {whatsappFloat}
-        </>
-      );
-    }
-    return (
-      <AdminDashboard
-        companySettings={companySettings}
-        onRefreshSettings={() => void loadCompanySettings()}
-        onNavigateHome={() => navigate('/')}
-      />
-    );
-  }
-
-  if (path.startsWith('/family')) {
-    if (!profile || profile.account_status !== 'active' || profile.role !== 'family_representative') {
-      return (
-        <>
+          {seoManager}
           <PortalLoginPage onNavigate={navigate} />
           {whatsappFloat}
         </>
@@ -130,6 +131,29 @@ const AppRouter: React.FC = () => {
     }
     return (
       <>
+        {seoManager}
+        <AdminDashboard
+          companySettings={companySettings}
+          onRefreshSettings={() => void loadCompanySettings()}
+          onNavigateHome={() => navigate('/')}
+        />
+      </>
+    );
+  }
+
+  if (path.startsWith('/family')) {
+    if (!profile || profile.account_status !== 'active' || profile.role !== 'family_representative') {
+      return (
+        <>
+          {seoManager}
+          <PortalLoginPage onNavigate={navigate} />
+          {whatsappFloat}
+        </>
+      );
+    }
+    return (
+      <>
+        {seoManager}
         <FamilyPortal onNavigateHome={() => navigate('/')} />
         {whatsappFloat}
       </>
@@ -140,6 +164,7 @@ const AppRouter: React.FC = () => {
     if (!profile || profile.account_status !== 'active' || profile.role !== 'healthcare_professional') {
       return (
         <>
+          {seoManager}
           <PortalLoginPage onNavigate={navigate} />
           {whatsappFloat}
         </>
@@ -147,6 +172,7 @@ const AppRouter: React.FC = () => {
     }
     return (
       <>
+        {seoManager}
         <ProfessionalPortal onNavigateHome={() => navigate('/')} />
         {whatsappFloat}
       </>
@@ -156,6 +182,7 @@ const AppRouter: React.FC = () => {
   if (path === '/portal/login' || path === '/portal') {
     return (
       <>
+        {seoManager}
         <PortalLoginPage onNavigate={navigate} />
         {whatsappFloat}
       </>
@@ -165,6 +192,7 @@ const AppRouter: React.FC = () => {
   if (path === '/activate') {
     return (
       <>
+        {seoManager}
         <StaffActivationPage onNavigate={navigate} />
         {whatsappFloat}
       </>
@@ -173,6 +201,7 @@ const AppRouter: React.FC = () => {
 
   return (
     <>
+      {seoManager}
       <PublicLayout companySettings={companySettings} currentPath={path} onNavigate={navigate}>
         {path === '/request-care' ? (
           <RequestCarePage onNavigate={navigate} />

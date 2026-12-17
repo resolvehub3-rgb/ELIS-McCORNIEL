@@ -9,6 +9,7 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { CLINICAL_JOB_OPENINGS } from '../../utils/seo';
 
 interface RecruitmentPageProps {
   onNavigate: (path: string) => void;
@@ -93,14 +94,17 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
       </div>
 
       <div className="relative z-10 mx-auto max-w-6xl">
-        <button
-          type="button"
-          onClick={() => onNavigate('/')}
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/');
+          }}
           className="mb-6 inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white backdrop-blur-sm hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back to Website</span>
-        </button>
+        </a>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-start">
           {/* Editorial context column */}
@@ -161,6 +165,20 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div className="rounded-xl border border-white/20 bg-white/10 p-4 backdrop-blur-md space-y-2.5">
+              <p className="text-[11px] font-semibold text-[#F3DB16]">
+                Active Clinical Recruitment Tracks
+              </p>
+              <ul className="space-y-2 text-xs text-slate-100">
+                {CLINICAL_JOB_OPENINGS.map((job) => (
+                  <li key={job.slug} className="rounded-lg bg-white/5 px-3 py-2 border border-white/10">
+                    <p className="font-bold text-white">{job.title}</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-200">{job.qualifications}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
 

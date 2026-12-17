@@ -16,6 +16,14 @@ import {
   lookupHealthcareComplianceUpdates,
 } from './src/server/complianceService.js';
 import { generateReferenceCode } from './src/utils/healthcare.js';
+import {
+  buildRobotsTxt,
+  buildSeoMetadata,
+  buildSitemapXml,
+  injectSeoIntoHtml,
+  resolveBaseUrl,
+} from './src/utils/seo.js';
+import type { CompanySettings, ServiceDefinition } from './src/types/database.js';
 
 dotenv.config();
 
@@ -979,26 +987,176 @@ async function startServer() {
     }
   });
 
+  let cachedSeoContext: {
+    expiresAt: number;
+    companySettings: CompanySettings | null;
+    services: ServiceDefinition[];
+  } = { expiresAt: 0, companySettings: null, services: [] };
+
+  async function getSeoContextFromSupabase(): Promise<{
+    companySettings: CompanySettings | null;
+    services: ServiceDefinition[];
+  }> {
+    const now = Date.now();
+    if (now < cachedSeoContext.expiresAt) {
+      return {
+        companySettings: cachedSeoContext.companySettings,
+        services: cachedSeoContext.services,
+      };
+    }
+
+    const client = getSupabaseAdmin() || getSupabasePublic();
+    if (!client) {
+      return { companySettings: null, services: [] };
+    }
+
+    try {
+      const [settingsRes, servicesRes] = await Promise.all([
+        client.from('company_settings').select('*').limit(1).maybeSingle(),
+        client
+          .from('services')
+          .select('*')
+          .eq('is_published', true)
+          .order('display_order', { ascending: true }),
+      ]);
+
+      const companySettings = (settingsRes.data as CompanySettings | null) ?? null;
+      const services = (servicesRes.data as ServiceDefinition[] | null) ?? [];
+      cachedSeoContext = {
+        expiresAt: now + 30_000,
+        companySettings,
+        services,
+      };
+      return { companySettings, services };
+    } catch {
+      return { companySettings: null, services: [] };
+    }
+  }
+
+  function resolveRequestBaseUrl(req: Request): string {
+    const forwardedProto = req.header('x-forwarded-proto')?.split(',')[0]?.trim();
+    const forwardedHost = req.header('x-forwarded-host')?.split(',')[0]?.trim();
+    return resolveBaseUrl({
+      appUrl: process.env.APP_URL,
+      protocol: forwardedProto || req.protocol,
+      host: forwardedHost || req.get('host'),
+    });
+  }
+
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const baseUrl = resolveRequestBaseUrl(req);
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .send(buildRobotsTxt(baseUrl));
+  });
+
+  app.get('/sitemap.xml', (_req: Request, res: Response) => {
+    const baseUrl = resolveRequestBaseUrl(_req);
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .send(buildSitemapXml(baseUrl));
+  });
+
   const httpServer = http.createServer(app);
 
   // Mount Vite middleware in development or static dist in production
   const isProd = process.env.NODE_ENV === 'production';
+  const seoRoutePatterns = [
+    '/',
+    '/request-care',
+    '/careers',
+    '/portal',
+    '/portal/login',
+    '/activate',
+    '/admin',
+    '/admin/*',
+    '/family',
+    '/family/*',
+    '/professional',
+    '/professional/*',
+  ];
+
   if (!isProd) {
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         allowedHosts: true,
-        ws: { server: httpServer },
+        hmr: disableHmr ? false : true,
+        ws: disableHmr ? false : { server: httpServer },
       },
       appType: 'spa',
     });
+
+    app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) return next();
+        let code = result.code.replace(
+          'ws.send(JSON.stringify(data));',
+          'if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(data));'
+        );
+        if (disableHmr) {
+          code = code.replace(
+            'let wsTransport = createWebSocketModuleRunnerTransport(',
+            'let wsTransport = ((_opts) => ({ async connect() {}, async disconnect() {}, send() {} }))('
+          );
+        }
+        res
+          .status(200)
+          .set({
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          })
+          .send(code);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.get(seoRoutePatterns, async (req: Request, res: Response, next) => {
+      try {
+        const templatePath = path.resolve(process.cwd(), 'index.html');
+        const rawTemplate = fs.readFileSync(templatePath, 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const { companySettings, services } = await getSeoContextFromSupabase();
+        const seoMeta = buildSeoMetadata({
+          pathname: req.path,
+          baseUrl: resolveRequestBaseUrl(req),
+          companySettings,
+          services,
+        });
+        const html = injectSeoIntoHtml(transformed, seoMeta);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distPath, 'index.html'));
+      app.use(express.static(distPath, { index: false }));
+      app.get('*', async (req: Request, res: Response) => {
+        const indexPath = path.join(distPath, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf8');
+        const { companySettings, services } = await getSeoContextFromSupabase();
+        const seoMeta = buildSeoMetadata({
+          pathname: req.path,
+          baseUrl: resolveRequestBaseUrl(req),
+          companySettings,
+          services,
+        });
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(injectSeoIntoHtml(rawHtml, seoMeta));
       });
     }
   }

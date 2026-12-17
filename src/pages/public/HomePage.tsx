@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import type { CompanySettings, MediaAsset, ServiceDefinition, ServicePriceRule, StaffProfile } from '../../types/database';
+import { HOME_HEALTHCARE_FAQS } from '../../utils/seo';
 import { ServiceRequestForm } from './ServiceRequestForm';
 
 interface HomePageProps {
@@ -283,19 +285,26 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 {slide.subtitle}
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/request-care')}
+                <a
+                  href="/request-care"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/request-care');
+                  }}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#079D8B] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                 >
                   <span>Request Healthcare Services</span>
                   <ArrowRight className="h-4 w-4" />
-                </button>
+                </a>
                 <a
-                  href="#how-it-works"
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/20 transition-colors"
+                  href="/careers"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/careers');
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/20 transition-colors cursor-pointer"
                 >
-                  How It Works
+                  Nurse &amp; Clinician Recruitment
                 </a>
               </div>
             </motion.div>
@@ -449,13 +458,16 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 Coordinated Care Programmes & Clinical Disciplines
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('/request-care')}
+            <a
+              href="/request-care"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/request-care');
+              }}
               className="inline-flex items-center gap-2 rounded-lg bg-[#092E69] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors self-start sm:self-auto cursor-pointer"
             >
               Request Care Arrangement
-            </button>
+            </a>
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -573,13 +585,16 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 visibility are displayed here.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('/careers')}
+            <a
+              href="/careers"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/careers');
+              }}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] hover:bg-slate-50 self-start sm:self-auto cursor-pointer"
             >
               Join Our Clinical Team
-            </button>
+            </a>
           </div>
 
           {publicStaff.length === 0 ? (
@@ -722,6 +737,34 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* FREQUENTLY ASKED QUESTIONS (SYNCED WITH FAQPAGE JSON-LD) */}
+      <section id="faq" className="border-t border-slate-200 bg-white py-14 sm:py-16 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-5xl">
+          <div className="max-w-2xl mb-8">
+            <p className="text-xs font-semibold text-[#079D8B]">Care &amp; Recruitment Guide</p>
+            <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold text-[#092E69]">
+              Frequently Asked Questions
+            </h2>
+          </div>
+          <div className="space-y-3">
+            {HOME_HEALTHCARE_FAQS.map((faq) => (
+              <details
+                key={faq.question}
+                className="group rounded-xl border border-slate-200 bg-[#F3F7FA]/60 open:bg-white open:border-[#079D8B]/50 transition-colors"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-bold text-[#092E69] [&::-webkit-details-marker]:hidden">
+                  <span>{faq.question}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-[#079D8B] transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="border-t border-slate-100 px-5 pb-4 pt-3 text-sm leading-relaxed text-slate-600">
+                  {faq.answer}
+                </div>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 

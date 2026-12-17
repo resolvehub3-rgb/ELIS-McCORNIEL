@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { supabase } from './lib/supabase';
 import type { CompanySettings, ServiceDefinition } from './types/database';
@@ -9,11 +9,28 @@ import { PublicLayout } from './pages/public/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
 import { RequestCarePage } from './pages/public/RequestCarePage';
 import { RecruitmentPage } from './pages/public/RecruitmentPage';
-import { PortalLoginPage } from './pages/auth/PortalLoginPage';
-import { StaffActivationPage } from './pages/auth/StaffActivationPage';
-import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { FamilyPortal } from './pages/family/FamilyPortal';
-import { ProfessionalPortal } from './pages/professional/ProfessionalPortal';
+
+const PortalLoginPage = lazy(() =>
+  import('./pages/auth/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage }))
+);
+const StaffActivationPage = lazy(() =>
+  import('./pages/auth/StaffActivationPage').then((m) => ({ default: m.StaffActivationPage }))
+);
+const AdminDashboard = lazy(() =>
+  import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const FamilyPortal = lazy(() =>
+  import('./pages/family/FamilyPortal').then((m) => ({ default: m.FamilyPortal }))
+);
+const ProfessionalPortal = lazy(() =>
+  import('./pages/professional/ProfessionalPortal').then((m) => ({ default: m.ProfessionalPortal }))
+);
+
+const PortalLoadingFallback: React.FC = () => (
+  <div className="min-h-screen flex items-center justify-center bg-[#F3F7FA] text-sm font-semibold text-[#092E69]">
+    Loading portal...
+  </div>
+);
 
 const AppRouter: React.FC = () => {
   const { profile, loading, systemStatus } = useAuth();
@@ -124,7 +141,9 @@ const AppRouter: React.FC = () => {
       return (
         <>
           {seoManager}
-          <PortalLoginPage onNavigate={navigate} />
+          <Suspense fallback={<PortalLoadingFallback />}>
+            <PortalLoginPage onNavigate={navigate} />
+          </Suspense>
           {whatsappFloat}
         </>
       );
@@ -132,11 +151,13 @@ const AppRouter: React.FC = () => {
     return (
       <>
         {seoManager}
-        <AdminDashboard
-          companySettings={companySettings}
-          onRefreshSettings={() => void loadCompanySettings()}
-          onNavigateHome={() => navigate('/')}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <AdminDashboard
+            companySettings={companySettings}
+            onRefreshSettings={() => void loadCompanySettings()}
+            onNavigateHome={() => navigate('/')}
+          />
+        </Suspense>
       </>
     );
   }
@@ -146,7 +167,9 @@ const AppRouter: React.FC = () => {
       return (
         <>
           {seoManager}
-          <PortalLoginPage onNavigate={navigate} />
+          <Suspense fallback={<PortalLoadingFallback />}>
+            <PortalLoginPage onNavigate={navigate} />
+          </Suspense>
           {whatsappFloat}
         </>
       );
@@ -154,7 +177,9 @@ const AppRouter: React.FC = () => {
     return (
       <>
         {seoManager}
-        <FamilyPortal onNavigateHome={() => navigate('/')} />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <FamilyPortal onNavigateHome={() => navigate('/')} />
+        </Suspense>
         {whatsappFloat}
       </>
     );
@@ -165,7 +190,9 @@ const AppRouter: React.FC = () => {
       return (
         <>
           {seoManager}
-          <PortalLoginPage onNavigate={navigate} />
+          <Suspense fallback={<PortalLoadingFallback />}>
+            <PortalLoginPage onNavigate={navigate} />
+          </Suspense>
           {whatsappFloat}
         </>
       );
@@ -173,7 +200,9 @@ const AppRouter: React.FC = () => {
     return (
       <>
         {seoManager}
-        <ProfessionalPortal onNavigateHome={() => navigate('/')} />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <ProfessionalPortal onNavigateHome={() => navigate('/')} />
+        </Suspense>
         {whatsappFloat}
       </>
     );
@@ -183,7 +212,9 @@ const AppRouter: React.FC = () => {
     return (
       <>
         {seoManager}
-        <PortalLoginPage onNavigate={navigate} />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <PortalLoginPage onNavigate={navigate} />
+        </Suspense>
         {whatsappFloat}
       </>
     );
@@ -193,7 +224,9 @@ const AppRouter: React.FC = () => {
     return (
       <>
         {seoManager}
-        <StaffActivationPage onNavigate={navigate} />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <StaffActivationPage onNavigate={navigate} />
+        </Suspense>
         {whatsappFloat}
       </>
     );

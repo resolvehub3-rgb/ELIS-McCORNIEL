@@ -1,0 +1,9 @@
+.aistudio
+dev-dist
+dist
+supabase
+*.log
+.env
+.env.*
+!.env.example
+src/utils/*.test.ts

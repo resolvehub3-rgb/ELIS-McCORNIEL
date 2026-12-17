@@ -36,7 +36,14 @@ Deploy the functions located in `supabase/functions/`:
 
 Register your webhook URL in the SasuSync dashboard pointing to `/api/webhooks/sasusync` (or the `sasusync-webhook` Edge Function URL) so delivery statuses (`sent`, `delivered`, `failed`, `expired`) and low-balance alerts update automatically.
 
-## 5. Vercel Hosting & PWA Installation
-- Build command: `npm run build` (or `pnpm build`)
-- Output directory: `dist`
-- Installability: Android & Desktop Chrome support direct install via the in-app **Install App** button. iOS Safari users receive step-by-step **Add to Home Screen** instructions.
+## 5. Vercel Dashboard Hosting (No CLI Required) & PWA Installation
+1. Push your repository to GitHub/GitLab/Bitbucket and click **Add New... → Project** in the Vercel Dashboard.
+2. Vercel automatically detects `vercel.json` (**Framework Preset**: `Vite`, **Build Command**: `npm run build`, **Output Directory**: `dist`) and deploys `api/index.ts` as your Serverless API.
+3. Add your Environment Variables in **Project Settings → Environment Variables** (select **Production** and **Preview**):
+   - `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`
+   - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY`
+   - `GEMINI_API_KEY` (optional, for Admin Compliance Search)
+   - `SASUSYNC_API_KEY`, `SASUSYNC_WEBHOOK_SECRET`, `SASUSYNC_SENDER_ID`, `SASUSYNC_MODE` (optional, for SMS notifications)
+4. Click **Deploy** (or **Redeploy** after adding variables).
+5. Installability: Android & Desktop Chrome support direct install via the in-app **Install App** button. iOS Safari users receive step-by-step **Add to Home Screen** instructions.
+

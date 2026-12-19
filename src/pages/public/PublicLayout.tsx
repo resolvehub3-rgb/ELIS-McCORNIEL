@@ -32,6 +32,8 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const companyName = companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD';
+  const normalizedPath = currentPath.replace(/\/+$/, '') || '/';
+  const minimalFooter = normalizedPath === '/request-care' || normalizedPath === '/careers';
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -261,114 +263,124 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
       <main className="flex-1">{children}</main>
 
       <footer className="border-t border-slate-200 bg-[#092E69] text-white">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-          <div className="grid gap-10 md:grid-cols-4">
-            <div className="md:col-span-2 space-y-4">
-              <BrandMark logoUrl={companySettings?.logo_url} companyName={companyName} lightText />
-              <p className="max-w-md text-sm leading-relaxed text-slate-200">
-                Coordinated home nursing, medical doctor consultations, physiotherapy, and dietician
-                services managed under strict clinical and operational standards.
-              </p>
-              <div className="pt-1">
-                <PWAInstallButton variant="light" />
+        <div
+          className={`mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 ${
+            minimalFooter ? 'py-5' : 'py-12'
+          }`}
+        >
+          {!minimalFooter && (
+            <div className="grid gap-10 md:grid-cols-4">
+              <div className="md:col-span-2 space-y-4">
+                <BrandMark logoUrl={companySettings?.logo_url} companyName={companyName} lightText />
+                <p className="max-w-md text-sm leading-relaxed text-slate-200">
+                  Coordinated home nursing, medical doctor consultations, physiotherapy, and dietician
+                  services managed under strict clinical and operational standards.
+                </p>
+                <div className="pt-1">
+                  <PWAInstallButton variant="light" />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-[#F3DB16]">Company & Services</h3>
+                <ul className="space-y-2 text-sm text-slate-200">
+                  <li>
+                    <a
+                      href="/#about"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/', '#about');
+                      }}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      About Us
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/#services"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/', '#services');
+                      }}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      Our Services
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/#media"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/', '#media');
+                      }}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      Media Gallery
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/careers"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/careers');
+                      }}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      Nurse &amp; Healthcare Recruitment
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/request-care"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleLinkClick('/request-care');
+                      }}
+                      className="hover:text-white cursor-pointer"
+                    >
+                      Request Healthcare Services
+                    </a>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-[#F3DB16]">Contact &amp; Access</h3>
+                <div className="space-y-1.5 text-sm text-slate-200">
+                  <p>
+                    {companySettings?.physical_address || 'Address awaiting administrative configuration'}
+                  </p>
+                  <p>
+                    {companySettings?.phone_primary || 'Telephone awaiting configuration'}
+                  </p>
+                  <p>
+                    {companySettings?.email_public || 'Email awaiting configuration'}
+                  </p>
+                </div>
+                <div className="pt-3 border-t border-white/15">
+                  <a
+                    href="/portal/login"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/portal/login');
+                    }}
+                    className="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
+                  >
+                    Account Sign In
+                  </a>
+                </div>
               </div>
             </div>
+          )}
 
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F3DB16]">Company & Services</h3>
-              <ul className="space-y-2 text-sm text-slate-200">
-                <li>
-                  <a
-                    href="/#about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLinkClick('/', '#about');
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    About Us
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/#services"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLinkClick('/', '#services');
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    Our Services
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/#media"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLinkClick('/', '#media');
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    Media Gallery
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/careers"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLinkClick('/careers');
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    Nurse &amp; Healthcare Recruitment
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/request-care"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleLinkClick('/request-care');
-                    }}
-                    className="hover:text-white cursor-pointer"
-                  >
-                    Request Healthcare Services
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F3DB16]">Contact &amp; Access</h3>
-              <div className="space-y-1.5 text-sm text-slate-200">
-                <p>
-                  {companySettings?.physical_address || 'Address awaiting administrative configuration'}
-                </p>
-                <p>
-                  {companySettings?.phone_primary || 'Telephone awaiting configuration'}
-                </p>
-                <p>
-                  {companySettings?.email_public || 'Email awaiting configuration'}
-                </p>
-              </div>
-              <div className="pt-3 border-t border-white/15">
-                <a
-                  href="/portal/login"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/portal/login');
-                  }}
-                  className="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
-                >
-                  Account Sign In
-                </a>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-white/15 pt-6 text-xs text-slate-300">
+          <div
+            className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-300 ${
+              minimalFooter ? '' : 'mt-10 border-t border-white/15 pt-6'
+            }`}
+          >
             <p className="flex flex-wrap items-center gap-1.5">
               <span>© {new Date().getFullYear()}</span>
               <strong className="rounded bg-white px-2 py-0.5 font-extrabold text-[#092E69]">

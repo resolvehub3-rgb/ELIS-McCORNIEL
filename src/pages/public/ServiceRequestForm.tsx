@@ -78,9 +78,11 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             <p className="inline-block rounded-md bg-white border border-slate-200 px-3 py-1.5 font-mono text-sm font-bold text-[#092E69] tabular-nums">
               {submittedRef}
             </p>
-            <p className="text-xs text-slate-600">
-              Our care coordination team will contact you to confirm the care arrangement and assist with
-              family portal onboarding once confirmed.
+            <p className="text-xs leading-relaxed text-slate-600">
+              Please wait for admin approval. Once our management team approves your request, you
+              will receive an SMS containing a verification link requiring fingerprint confirmation
+              as proof—after which you will print the hardcopy of the verified documents and submit
+              them to <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
             </p>
             <button
               type="button"
@@ -273,10 +275,15 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
       <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
         <div className="flex items-start gap-2.5 text-xs text-slate-600">
           <ShieldCheck className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
-          <p>
+          <p className="leading-relaxed">
             <strong>Privacy Notice:</strong> This public request captures initial coordination details
             only. Detailed clinical history and medical documents are collected securely after service
-            confirmation through your authorised Family Portal.
+            confirmation through your authorised Family Portal. When approved by administration, you
+            will receive an{' '}
+            <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
+            proof that requires fingerprinting; you will then need to print the hardcopy of the
+            verified documents and submit them to{' '}
+            <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
           </p>
         </div>
         <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
@@ -298,7 +305,9 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
         disabled={submitting}
         className="w-full sm:w-auto rounded-lg bg-[#079D8B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
       >
-        {submitting ? 'Submitting Request...' : 'Submit Healthcare Request'}
+        {submitting
+          ? 'Submitting Request...'
+          : 'Submit Healthcare Request & Wait for Admin Approval'}
       </button>
     </form>
   );

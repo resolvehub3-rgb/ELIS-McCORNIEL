@@ -285,27 +285,40 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 {slide.subtitle}
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-2">
-                <a
+                <motion.a
                   href="/request-care"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('/request-care');
                   }}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#079D8B] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#079D8B] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(7,157,139,0.45)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-[#057D6E] hover:shadow-[0_14px_30px_-6px_rgba(7,157,139,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
                 >
-                  <span>Request Healthcare Services</span>
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-                <a
+                  {!prefersReducedMotion && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
+                    />
+                  )}
+                  <span className="relative z-10">Request Healthcare Services</span>
+                  <ArrowRight className="relative z-10 h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1" />
+                </motion.a>
+                <motion.a
                   href="/careers"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('/careers');
                   }}
-                  className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/20 transition-colors cursor-pointer"
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  className="group inline-flex items-center gap-2 rounded-lg border border-white/35 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-300 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-[0_12px_26px_-8px_rgba(9,46,105,0.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
                 >
-                  Nurse &amp; Clinician Recruitment
-                </a>
+                  <span>Nurse &amp; Clinician Recruitment</span>
+                  <ArrowRight className="h-4 w-4 opacity-80 transition-all duration-300 ease-out group-hover:translate-x-1 group-hover:opacity-100" />
+                </motion.a>
               </div>
             </motion.div>
 
@@ -313,45 +326,57 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
             <div className="mt-10 flex items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 {HERO_SLIDES.map((s, idx) => (
-                  <button
+                  <motion.button
                     key={s.id}
                     type="button"
                     onClick={() => setActiveSlide(idx)}
                     aria-label={`View slide ${idx + 1}: ${s.kicker}`}
-                    className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                      idx === activeSlide ? 'w-8 bg-[#F3DB16]' : 'w-2.5 bg-white/45 hover:bg-white/75'
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.18 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                    className={`h-2.5 rounded-full transition-[width,background-color] duration-300 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer ${
+                      idx === activeSlide ? 'w-8 bg-[#F3DB16]' : 'w-2.5 bg-white/45 hover:bg-white/80'
                     }`}
                   />
                 ))}
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <motion.button
                   type="button"
                   onClick={() => setAutoplay((a) => !a)}
                   aria-label={autoplay ? 'Pause hero slideshow' : 'Play hero slideshow'}
-                  className="rounded-lg border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                  className="rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   {autoplay ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
                   onClick={() =>
                     setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
                   }
                   aria-label="Previous slide"
-                  className="rounded-lg border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                  className="group rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
+                  <ChevronLeft className="h-4 w-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
+                </motion.button>
+                <motion.button
                   type="button"
                   onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
                   aria-label="Next slide"
-                  className="rounded-lg border border-white/25 bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                  className="group rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                  <ChevronRight className="h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
+                </motion.button>
               </div>
             </div>
           </div>

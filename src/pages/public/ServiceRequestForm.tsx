@@ -1,5 +1,13 @@
-import React, { useState } from 'react';
-import { CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Pencil,
+  ShieldCheck,
+} from 'lucide-react';
 import { ServiceRequestTermsSection } from '../../components/ServiceRequestTermsSection';
 import {
   EMPTY_SERVICE_REQUEST_TERMS,
@@ -12,6 +20,8 @@ interface ServiceRequestFormProps {
   onSuccess?: (reference: string) => void;
 }
 
+type FormSectionStep = 1 | 2;
+
 const GENERAL_SERVICES = [
   'Home Nursing Care',
   'Medical Doctor Consultation',
@@ -23,34 +33,148 @@ const GENERAL_SERVICES = [
   'Recurring Home Healthcare',
 ];
 
-export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSuccess }) => {
-  const [form, setForm] = useState({
-    requester_name: '',
-    requester_phone: '',
-    requester_email: '',
-    patient_name: '',
-    general_service_required: 'Home Nursing Care',
-    patient_location: '',
-    preferred_date: '',
-    preferred_time: '',
-    general_care_requirements: '',
-    additional_notes: '',
-    privacy_consent_accepted: false,
-  });
+const INITIAL_FORM_STATE = {
+  requester_name: '',
+  requester_phone: '',
+  requester_email: '',
+  patient_name: '',
+  general_service_required: 'Home Nursing Care',
+  patient_location: '',
+  preferred_date: '',
+  preferred_time: '',
+  general_care_requirements: '',
+  additional_notes: '',
+  privacy_consent_accepted: false,
+};
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSuccess }) => {
+  const formTopRef = useRef<HTMLDivElement | null>(null);
+  const [step, setStep] = useState<FormSectionStep>(1);
+  const [form, setForm] = useState(INITIAL_FORM_STATE);
   const [terms, setTerms] = useState<ServiceRequestTermsSelection>(EMPTY_SERVICE_REQUEST_TERMS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [submittedTerms, setSubmittedTerms] = useState<ServiceRequestTermsRecord | null>(null);
 
+  const scrollToFormTop = () => {
+    window.requestAnimationFrame(() => {
+      formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const focusFieldById = (id: string) => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      if (el instanceof HTMLElement) {
+        el.focus();
+      }
+    });
+  };
+
+  const validateBookingDetails = (): { ok: true } | { ok: false; error: string; fieldId: string } => {
+    if (!form.requester_name.trim()) {
+      return {
+        ok: false,
+        error: 'Please enter the requester full name before continuing to Terms & Conditions.',
+        fieldId: 'req-name',
+      };
+    }
+    if (!form.requester_phone.trim()) {
+      return {
+        ok: false,
+        error: 'Please enter a contact phone number before continuing to Terms & Conditions.',
+        fieldId: 'req-phone',
+      };
+    }
+    const emailTrimmed = form.requester_email.trim();
+    if (emailTrimmed && !EMAIL_PATTERN.test(emailTrimmed)) {
+      return {
+        ok: false,
+        error: 'Please enter a valid email address or leave the email field blank.',
+        fieldId: 'req-email',
+      };
+    }
+    if (!form.patient_name.trim()) {
+      return {
+        ok: false,
+        error: 'Please enter the patient name before continuing to Terms & Conditions.',
+        fieldId: 'patient-name',
+      };
+    }
+    if (!form.general_service_required.trim()) {
+      return {
+        ok: false,
+        error: 'Please select the general service required before continuing.',
+        fieldId: 'req-service',
+      };
+    }
+    if (!form.patient_location.trim()) {
+      return {
+        ok: false,
+        error: 'Please enter the patient location or area before continuing to Terms & Conditions.',
+        fieldId: 'req-location',
+      };
+    }
+    return { ok: true };
+  };
+
+  const handleContinueToTerms = () => {
+    const check = validateBookingDetails();
+    if (!check.ok) {
+      setError(check.error);
+      focusFieldById(check.fieldId);
+      return;
+    }
+    setError(null);
+    setStep(2);
+    scrollToFormTop();
+  };
+
+  const handleBackToDetails = () => {
+    setError(null);
+    setStep(1);
+    scrollToFormTop();
+  };
+
+  const handleFieldChange = <K extends keyof typeof INITIAL_FORM_STATE>(
+    key: K,
+    value: (typeof INITIAL_FORM_STATE)[K]
+  ) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (error) setError(null);
+  };
+
+  const handleTermsChange = (nextTerms: ServiceRequestTermsSelection) => {
+    setTerms(nextTerms);
+    if (error) setError(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Pressing Enter inside Section 1 advances cleanly to Section 2 instead of submitting early
+    if (step === 1) {
+      handleContinueToTerms();
+      return;
+    }
+
     setError(null);
+
+    const detailsCheck = validateBookingDetails();
+    if (!detailsCheck.ok) {
+      setStep(1);
+      setError(detailsCheck.error);
+      focusFieldById(detailsCheck.fieldId);
+      return;
+    }
 
     const termsValidation = validateServiceRequestTerms(terms);
     if (!termsValidation.ok) {
       setError(termsValidation.error);
+      scrollToFormTop();
       return;
     }
 
@@ -76,6 +200,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
         setSubmittedRef(data.request_reference);
         setSubmittedTerms(termsValidation.record);
         onSuccess?.(data.request_reference);
+        scrollToFormTop();
       }
     } catch {
       setError('Network error submitting request. Please check your connection and try again.');
@@ -86,7 +211,10 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
 
   if (submittedRef) {
     return (
-      <div className="rounded-xl border border-[#079D8B]/30 bg-[#F3F7FA] p-6 sm:p-8">
+      <div
+        ref={formTopRef}
+        className="scroll-mt-24 rounded-xl border border-[#079D8B]/30 bg-[#F3F7FA] p-6 sm:p-8"
+      >
         <div className="flex items-start gap-3">
           <CheckCircle2 className="h-6 w-6 text-[#079D8B] shrink-0 mt-0.5" />
           <div className="space-y-2">
@@ -135,19 +263,9 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                 setSubmittedRef(null);
                 setSubmittedTerms(null);
                 setTerms(EMPTY_SERVICE_REQUEST_TERMS);
-                setForm({
-                  requester_name: '',
-                  requester_phone: '',
-                  requester_email: '',
-                  patient_name: '',
-                  general_service_required: 'Home Nursing Care',
-                  patient_location: '',
-                  preferred_date: '',
-                  preferred_time: '',
-                  general_care_requirements: '',
-                  additional_notes: '',
-                  privacy_consent_accepted: false,
-                });
+                setForm(INITIAL_FORM_STATE);
+                setError(null);
+                setStep(1);
               }}
               className="mt-3 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] hover:bg-slate-50 cursor-pointer"
             >
@@ -160,204 +278,340 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {error && (
-        <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
-          <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="req-name" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Requester Full Name *
-          </label>
-          <input
-            id="req-name"
-            type="text"
-            required
-            value={form.requester_name}
-            onChange={(e) => setForm({ ...form, requester_name: e.target.value })}
-            placeholder="Your full name"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="req-phone" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Phone Number *
-          </label>
-          <input
-            id="req-phone"
-            type="tel"
-            required
-            value={form.requester_phone}
-            onChange={(e) => setForm({ ...form, requester_phone: e.target.value })}
-            placeholder="+233 ..."
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="req-email" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Email Address (Optional)
-          </label>
-          <input
-            id="req-email"
-            type="email"
-            value={form.requester_email}
-            onChange={(e) => setForm({ ...form, requester_email: e.target.value })}
-            placeholder="name@example.com"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="patient-name" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Patient Name *
-          </label>
-          <input
-            id="patient-name"
-            type="text"
-            required
-            value={form.patient_name}
-            onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
-            placeholder="Name of person receiving care"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="req-service" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            General Service Required *
-          </label>
-          <select
-            id="req-service"
-            value={form.general_service_required}
-            onChange={(e) => setForm({ ...form, general_service_required: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+    <div ref={formTopRef} className="scroll-mt-24 space-y-5">
+      {/* Two-section progress indicator */}
+      <nav aria-label="Service request steps" className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={handleBackToDetails}
+          aria-current={step === 1 ? 'step' : undefined}
+          className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer ${
+            step === 1
+              ? 'border-[#079D8B] bg-[#079D8B]/10 text-[#092E69] ring-1 ring-[#079D8B]/25'
+              : 'border-[#079D8B]/30 bg-[#F3F7FA] text-[#092E69] hover:border-[#079D8B]/60'
+          }`}
+        >
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+              step === 2 ? 'bg-[#079D8B] text-white' : 'bg-[#092E69] text-white'
+            }`}
           >
-            {GENERAL_SERVICES.map((srv) => (
-              <option key={srv} value={srv}>
-                {srv}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="req-location" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Patient Location / Area *
-          </label>
-          <input
-            id="req-location"
-            type="text"
-            required
-            value={form.patient_location}
-            onChange={(e) => setForm({ ...form, patient_location: e.target.value })}
-            placeholder="Neighborhood / City / Hospital"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="req-date" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Preferred Start Date
-          </label>
-          <input
-            id="req-date"
-            type="date"
-            value={form.preferred_date}
-            onChange={(e) => setForm({ ...form, preferred_date: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-        <div>
-          <label htmlFor="req-time" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-            Preferred Time / Shift Preference
-          </label>
-          <input
-            id="req-time"
-            type="text"
-            value={form.preferred_time}
-            onChange={(e) => setForm({ ...form, preferred_time: e.target.value })}
-            placeholder="e.g. Morning 08:00, Day shift, 24-hour"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div>
-        <label htmlFor="req-care" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-          General Care Requirements (Avoid sensitive medical details here)
-        </label>
-        <textarea
-          id="req-care"
-          rows={3}
-          value={form.general_care_requirements}
-          onChange={(e) => setForm({ ...form, general_care_requirements: e.target.value })}
-          placeholder="Briefly describe support needed (e.g. post-discharge nursing visits, mobility support, meal guidance)."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-        />
-      </div>
-
-      <div>
-        <label htmlFor="req-notes" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-          Additional Notes
-        </label>
-        <input
-          id="req-notes"
-          type="text"
-          value={form.additional_notes}
-          onChange={(e) => setForm({ ...form, additional_notes: e.target.value })}
-          placeholder="Any scheduling preferences or accessibility notes"
-          className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
-        />
-      </div>
-
-      <ServiceRequestTermsSection value={terms} onChange={setTerms} />
-
-      <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
-        <div className="flex items-start gap-2.5 text-xs text-slate-600">
-          <ShieldCheck className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
-          <p className="leading-relaxed">
-            <strong>Privacy Notice:</strong> This public request captures initial coordination details
-            only. Detailed clinical history and medical documents are collected securely after service
-            confirmation through your authorised Family Portal. When approved by administration, you
-            will receive an{' '}
-            <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
-            proof that requires fingerprinting; you will then need to print the hardcopy of the
-            verified documents and submit them to{' '}
-            <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
-          </p>
-        </div>
-        <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={form.privacy_consent_accepted}
-            onChange={(e) => setForm({ ...form, privacy_consent_accepted: e.target.checked })}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#079D8B]"
-          />
-          <span>
-            I consent to <strong className="font-extrabold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> reviewing this initial request and contacting me to
-            coordinate healthcare services.
+            {step === 2 ? <Check className="h-3.5 w-3.5 stroke-[2.75]" /> : '1'}
           </span>
-        </label>
-      </div>
+          <span className="min-w-0">
+            <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#079D8B]">
+              Section 1
+            </span>
+            <span className="block truncate text-xs font-bold">Booking Details</span>
+          </span>
+        </button>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full sm:w-auto rounded-lg bg-[#079D8B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
-      >
-        {submitting
-          ? 'Submitting Request...'
-          : 'Submit Healthcare Request & Wait for Admin Approval'}
-      </button>
-    </form>
+        <button
+          type="button"
+          onClick={() => {
+            if (step === 1) handleContinueToTerms();
+          }}
+          aria-current={step === 2 ? 'step' : undefined}
+          className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer ${
+            step === 2
+              ? 'border-[#079D8B] bg-[#079D8B]/10 text-[#092E69] ring-1 ring-[#079D8B]/25'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-[#079D8B]/50 hover:bg-[#F3F7FA]'
+          }`}
+        >
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+              step === 2 ? 'bg-[#092E69] text-white' : 'bg-slate-200 text-slate-600'
+            }`}
+          >
+            2
+          </span>
+          <span className="min-w-0">
+            <span
+              className={`block text-[10px] font-semibold uppercase tracking-wide ${
+                step === 2 ? 'text-[#079D8B]' : 'text-slate-400'
+              }`}
+            >
+              Section 2
+            </span>
+            <span className="block truncate text-xs font-bold">Terms &amp; Conditions</span>
+          </span>
+        </button>
+      </nav>
+
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+          >
+            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {step === 1 ? (
+          <section aria-labelledby="booking-details-heading" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3
+                  id="booking-details-heading"
+                  className="text-sm font-bold uppercase tracking-wide text-[#092E69]"
+                >
+                  1. Requester &amp; Patient Details
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Fill in the required fields below, then continue to Terms &amp; Conditions.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                Step 1 of 2
+              </span>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="req-name" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Requester Full Name *
+                </label>
+                <input
+                  id="req-name"
+                  type="text"
+                  required
+                  value={form.requester_name}
+                  onChange={(e) => handleFieldChange('requester_name', e.target.value)}
+                  placeholder="Your full name"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="req-phone" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Phone Number *
+                </label>
+                <input
+                  id="req-phone"
+                  type="tel"
+                  required
+                  value={form.requester_phone}
+                  onChange={(e) => handleFieldChange('requester_phone', e.target.value)}
+                  placeholder="+233 ..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="req-email" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Email Address (Optional)
+                </label>
+                <input
+                  id="req-email"
+                  type="email"
+                  value={form.requester_email}
+                  onChange={(e) => handleFieldChange('requester_email', e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="patient-name" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Patient Name *
+                </label>
+                <input
+                  id="patient-name"
+                  type="text"
+                  required
+                  value={form.patient_name}
+                  onChange={(e) => handleFieldChange('patient_name', e.target.value)}
+                  placeholder="Name of person receiving care"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="req-service" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  General Service Required *
+                </label>
+                <select
+                  id="req-service"
+                  value={form.general_service_required}
+                  onChange={(e) => handleFieldChange('general_service_required', e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                >
+                  {GENERAL_SERVICES.map((srv) => (
+                    <option key={srv} value={srv}>
+                      {srv}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="req-location" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Patient Location / Area *
+                </label>
+                <input
+                  id="req-location"
+                  type="text"
+                  required
+                  value={form.patient_location}
+                  onChange={(e) => handleFieldChange('patient_location', e.target.value)}
+                  placeholder="Neighborhood / City / Hospital"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="req-date" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Preferred Start Date
+                </label>
+                <input
+                  id="req-date"
+                  type="date"
+                  value={form.preferred_date}
+                  onChange={(e) => handleFieldChange('preferred_date', e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="req-time" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                  Preferred Time / Shift Preference
+                </label>
+                <input
+                  id="req-time"
+                  type="text"
+                  value={form.preferred_time}
+                  onChange={(e) => handleFieldChange('preferred_time', e.target.value)}
+                  placeholder="e.g. Morning 08:00, Day shift, 24-hour"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="req-care" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                General Care Requirements (Avoid sensitive medical details here)
+              </label>
+              <textarea
+                id="req-care"
+                rows={3}
+                value={form.general_care_requirements}
+                onChange={(e) => handleFieldChange('general_care_requirements', e.target.value)}
+                placeholder="Briefly describe support needed (e.g. post-discharge nursing visits, mobility support, meal guidance)."
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="req-notes" className="block text-xs font-semibold text-[#092E69] mb-1.5">
+                Additional Notes
+              </label>
+              <input
+                id="req-notes"
+                type="text"
+                value={form.additional_notes}
+                onChange={(e) => handleFieldChange('additional_notes', e.target.value)}
+                placeholder="Any scheduling preferences or accessibility notes"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 pt-4">
+              <p className="text-xs text-slate-500">
+                Next: Select your preferred shift, working days, gender, and feeding terms.
+              </p>
+              <button
+                type="submit"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer shrink-0"
+              >
+                <span>Continue to Terms &amp; Conditions</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section aria-label="Terms and Conditions and Submission" className="space-y-5">
+            {/* Compact summary of Section 1 */}
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[#079D8B]/25 bg-[#F3F7FA] px-4 py-3 text-xs">
+              <div className="space-y-1 text-slate-700 min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#079D8B]">
+                  Booking Summary (Step 1 of 2 Complete)
+                </p>
+                <p className="font-semibold text-[#092E69]">
+                  {form.patient_name.trim()} &middot; {form.general_service_required}
+                </p>
+                <p className="text-slate-600">
+                  {form.requester_name.trim()} ({form.requester_phone.trim()}) &middot;{' '}
+                  {form.patient_location.trim()}
+                  {form.preferred_date ? ` · Starts ${form.preferred_date}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleBackToDetails}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#079D8B] hover:text-[#079D8B] transition-colors cursor-pointer shrink-0"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit Details</span>
+              </button>
+            </div>
+
+            <ServiceRequestTermsSection value={terms} onChange={handleTermsChange} />
+
+            <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
+              <div className="flex items-start gap-2.5 text-xs text-slate-600">
+                <ShieldCheck className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  <strong>Privacy Notice:</strong> This public request captures initial coordination details
+                  only. Detailed clinical history and medical documents are collected securely after service
+                  confirmation through your authorised Family Portal. When approved by administration, you
+                  will receive an{' '}
+                  <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
+                  proof that requires fingerprinting; you will then need to print the hardcopy of the
+                  verified documents and submit them to{' '}
+                  <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
+                </p>
+              </div>
+              <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.privacy_consent_accepted}
+                  onChange={(e) => handleFieldChange('privacy_consent_accepted', e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#079D8B]"
+                />
+                <span>
+                  I consent to <strong className="font-extrabold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> reviewing this initial request and contacting me to
+                  coordinate healthcare services.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleBackToDetails}
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#092E69] hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back to Booking Details</span>
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full sm:w-auto rounded-lg bg-[#079D8B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                {submitting
+                  ? 'Submitting Request...'
+                  : 'Submit Healthcare Request & Wait for Admin Approval'}
+              </button>
+            </div>
+          </section>
+        )}
+      </form>
+    </div>
   );
 };
+

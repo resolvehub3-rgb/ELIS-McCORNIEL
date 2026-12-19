@@ -101,8 +101,8 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
                 Care Arrangement Request
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
-                Provide patient and requester contact details below to receive a coordination
-                reference immediately upon submission.
+                Complete your booking details first, then review Terms &amp; Conditions to receive a
+                coordination reference upon submission.
               </p>
             </div>
             <ServiceRequestForm />

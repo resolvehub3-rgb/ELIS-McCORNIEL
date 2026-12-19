@@ -12,7 +12,11 @@ import {
   createInitialUploadState,
   type RecruitmentUploadStateMap,
 } from '../../components/RecruitmentDocumentUploader';
-import { serializeRecruitmentDocuments } from '../../utils/recruitmentDocs';
+import {
+  RECRUITMENT_DOC_SPECS,
+  getMissingRecruitmentDocs,
+  serializeRecruitmentDocuments,
+} from '../../utils/recruitmentDocs';
 import { CLINICAL_JOB_OPENINGS } from '../../utils/seo';
 
 interface RecruitmentPageProps {
@@ -40,12 +44,28 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
     documents.licence.status === 'uploading' ||
     documents.passport.status === 'uploading';
 
+  const uploadedDocs = {
+    cv: documents.cv.status === 'uploaded' ? documents.cv.storagePath : null,
+    licence: documents.licence.status === 'uploaded' ? documents.licence.storagePath : null,
+    passport: documents.passport.status === 'uploaded' ? documents.passport.storagePath : null,
+  };
+  const missingDocs = getMissingRecruitmentDocs(uploadedDocs);
+  const allDocsUploaded = missingDocs.length === 0;
+  const missingDocLabels = missingDocs.map((slot) => RECRUITMENT_DOC_SPECS[slot].shortTitle);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
     if (isUploadingAny) {
       setError('Please wait for your documents to finish uploading before submitting.');
+      return;
+    }
+
+    if (!allDocsUploaded) {
+      setError(
+        `Please upload all 3 required supporting documents before submitting. Missing: ${missingDocLabels.join(', ')}.`
+      );
       return;
     }
 
@@ -214,9 +234,12 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                 <p className="text-sm text-slate-700">
                   Reference number: <strong className="font-mono">{appRef}</strong>
                 </p>
-                <p className="text-xs text-slate-600">
-                  Our management team will review your qualifications and supporting documents and
-                  notify you upon verification.
+                <p className="text-xs leading-relaxed text-slate-600">
+                  Please wait for admin approval. Once our management team approves your
+                  application, you will receive an SMS notification containing your private
+                  verification link from <strong>ELIS-McCORNIEL CONSULT LTD</strong> to review your
+                  verification form, complete on-screen fingerprinting, and download your verified
+                  PDF certificate.
                 </p>
               </div>
             ) : (
@@ -352,17 +375,45 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={submitting || isUploadingAny}
-                  className="w-full sm:w-auto min-h-[44px] rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  {isUploadingAny
-                    ? 'Uploading Documents...'
-                    : submitting
-                      ? 'Submitting Application...'
-                      : 'Submit Recruitment Application'}
-                </button>
+                <div className="space-y-3 pt-1">
+                  {!allDocsUploaded ? (
+                    <p
+                      data-testid="docs-required-notice"
+                      className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+                    >
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
+                      <span>
+                        Upload all 3 required documents to unlock submission. Still needed:{' '}
+                        <strong>{missingDocLabels.join(', ')}</strong>.
+                      </span>
+                    </p>
+                  ) : (
+                    <p
+                      data-testid="docs-ready-notice"
+                      className="flex items-center gap-2 rounded-lg border border-[#079D8B]/40 bg-[#F2FBF9] px-3.5 py-2.5 text-xs font-medium text-[#057D6E]"
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#079D8B]" />
+                      <span>All 3 required documents uploaded — ready to submit.</span>
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting || isUploadingAny || !allDocsUploaded}
+                    title={
+                      !allDocsUploaded
+                        ? `Upload all required documents first: ${missingDocLabels.join(', ')}`
+                        : undefined
+                    }
+                    className="w-full sm:w-auto min-h-[44px] rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    {isUploadingAny
+                      ? 'Uploading Documents...'
+                      : submitting
+                        ? 'Submitting Application...'
+                        : 'Submit Recruitment Application & Wait for Admin Approval'}
+                  </button>
+                </div>
               </form>
             )}
           </div>

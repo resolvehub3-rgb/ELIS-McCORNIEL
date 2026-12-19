@@ -13,9 +13,15 @@ import {
 } from './complianceService.js';
 import { generateReferenceCode } from '../utils/healthcare.js';
 import {
+  FINGER_OPTIONS,
+  RECRUITMENT_DOC_SPECS,
+  buildApprovalSmsMessage,
+  getMissingRecruitmentDocs,
+  isSafePngDataUrl,
   isSafeRecruitmentStoragePath,
   parseRecruitmentDocuments,
   serializeRecruitmentDocuments,
+  type RecruitmentVerificationMeta,
 } from '../utils/recruitmentDocs.js';
 import {
   buildRobotsTxt,
@@ -586,34 +592,49 @@ export function createApiApp(): Express {
       return res.status(400).json({ error: 'All required application fields must be completed.' });
     }
 
-    let safeDocumentPath: string | null = null;
+    let cvVal: string | null = null;
+    let licenceVal: string | null = null;
+    let passportVal: string | null = null;
+
     if (body.documents && typeof body.documents === 'object') {
       const { cv, licence, passport } = body.documents;
-      const cvVal = typeof cv === 'string' && cv.trim() ? cv.trim() : null;
-      const licenceVal = typeof licence === 'string' && licence.trim() ? licence.trim() : null;
-      const passportVal = typeof passport === 'string' && passport.trim() ? passport.trim() : null;
-      if (
-        (cvVal !== null && !isSafeRecruitmentStoragePath(cvVal)) ||
-        (licenceVal !== null && !isSafeRecruitmentStoragePath(licenceVal)) ||
-        (passportVal !== null && !isSafeRecruitmentStoragePath(passportVal))
-      ) {
-        return res.status(400).json({ error: 'Invalid supporting document path.' });
-      }
-      safeDocumentPath = serializeRecruitmentDocuments({
-        cv: cvVal,
-        licence: licenceVal,
-        passport: passportVal,
-      });
+      cvVal = typeof cv === 'string' && cv.trim() ? cv.trim() : null;
+      licenceVal = typeof licence === 'string' && licence.trim() ? licence.trim() : null;
+      passportVal = typeof passport === 'string' && passport.trim() ? passport.trim() : null;
     } else if (body.supporting_document_path) {
       const parsedDocs = parseRecruitmentDocuments(body.supporting_document_path);
-      if (parsedDocs.legacy) {
-        safeDocumentPath = parsedDocs.legacy;
-      } else if (parsedDocs.cv || parsedDocs.licence || parsedDocs.passport) {
-        safeDocumentPath = serializeRecruitmentDocuments(parsedDocs);
-      } else {
-        return res.status(400).json({ error: 'Invalid supporting document path.' });
-      }
+      cvVal = parsedDocs.cv || null;
+      licenceVal = parsedDocs.licence || null;
+      passportVal = parsedDocs.passport || null;
     }
+
+    if (
+      (cvVal !== null && !isSafeRecruitmentStoragePath(cvVal)) ||
+      (licenceVal !== null && !isSafeRecruitmentStoragePath(licenceVal)) ||
+      (passportVal !== null && !isSafeRecruitmentStoragePath(passportVal))
+    ) {
+      return res.status(400).json({ error: 'Invalid supporting document path.' });
+    }
+
+    const missingSlots = getMissingRecruitmentDocs({
+      cv: cvVal,
+      licence: licenceVal,
+      passport: passportVal,
+    });
+    if (missingSlots.length > 0) {
+      const missingLabels = missingSlots.map((slot) => RECRUITMENT_DOC_SPECS[slot].shortTitle);
+      return res.status(400).json({
+        code: 'MISSING_REQUIRED_DOCUMENTS',
+        missing_documents: missingSlots,
+        error: `All 3 supporting documents are required. Missing: ${missingLabels.join(', ')}.`,
+      });
+    }
+
+    const safeDocumentPath = serializeRecruitmentDocuments({
+      cv: cvVal,
+      licence: licenceVal,
+      passport: passportVal,
+    });
 
     const appRef = generateReferenceCode('EMC-REC');
     const rowPayload = {
@@ -659,6 +680,530 @@ export function createApiApp(): Express {
     }
 
     return res.status(201).json({ application_reference: appRef, record: insertedRecord });
+  });
+
+  function isMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
+    if (!err) return false;
+    return (
+      err.code === '42P01' ||
+      err.code === 'PGRST205' ||
+      (typeof err.message === 'string' && err.message.includes('recruitment_verifications'))
+    );
+  }
+
+  function safeHexEqual(a: string, b: string): boolean {
+    const ba = Buffer.from(a.toLowerCase(), 'utf8');
+    const bb = Buffer.from(b.toLowerCase(), 'utf8');
+    if (ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+  }
+
+  async function findVerificationByToken(supabaseAdmin: SupabaseClient, rawToken: string) {
+    const tokenHash = sha256Hex(rawToken);
+
+    // 1. Prefer normalized recruitment_verifications table when migration 004 is applied
+    const { data: tableRow, error: tableErr } = await supabaseAdmin
+      .from('recruitment_verifications')
+      .select('*, recruitment_applications(*)')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+
+    if (!tableErr && tableRow) {
+      return {
+        source: 'table' as const,
+        verification: tableRow as Record<string, unknown>,
+        application: tableRow.recruitment_applications as Record<string, unknown>,
+      };
+    }
+
+    if (tableErr && !isMissingTableError(tableErr)) {
+      throw new Error(tableErr.message);
+    }
+
+    // 2. Fallback to metadata stored in recruitment_applications.supporting_document_path
+    const { data: apps, error: appsErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .select('*')
+      .like('supporting_document_path', `%${tokenHash}%`)
+      .limit(5);
+
+    if (appsErr) {
+      throw new Error(appsErr.message);
+    }
+
+    for (const appRow of apps || []) {
+      const parsed = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+      const storedHash = parsed.verification?.token_hash;
+      if (storedHash && safeHexEqual(storedHash, tokenHash)) {
+        return {
+          source: 'embedded' as const,
+          verification: parsed.verification as Record<string, unknown>,
+          application: appRow as Record<string, unknown>,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  // Protected Admin Endpoint: Approve recruitment applicant, attach verification form, and dispatch SMS link
+  app.post('/api/admin/recruitment/approve', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({
+        error: 'Supabase service-role credentials are not configured.',
+      });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || !['super_admin', 'admin'].includes(caller.profile.role)) {
+      return res.status(403).json({ error: 'Authorised administrator access required.' });
+    }
+
+    const body = req.body as {
+      application_id?: string;
+      verification_form_path?: string | null;
+      verification_form_name?: string | null;
+      approval_note?: string | null;
+    };
+
+    const appId = typeof body.application_id === 'string' ? body.application_id.trim() : '';
+    if (!appId) {
+      return res.status(400).json({ error: 'application_id is required.' });
+    }
+
+    const formPath =
+      typeof body.verification_form_path === 'string' && body.verification_form_path.trim()
+        ? body.verification_form_path.trim()
+        : null;
+    if (formPath && !isSafeRecruitmentStoragePath(formPath)) {
+      return res.status(400).json({ error: 'Invalid verification form storage path.' });
+    }
+
+    const formName =
+      typeof body.verification_form_name === 'string' && body.verification_form_name.trim()
+        ? body.verification_form_name.trim().slice(0, 180)
+        : null;
+    const approvalNote =
+      typeof body.approval_note === 'string' && body.approval_note.trim()
+        ? body.approval_note.trim().slice(0, 600)
+        : 'Application approved. Please complete document verification and on-screen fingerprinting.';
+
+    const { data: appRow, error: fetchErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .select('*')
+      .eq('id', appId)
+      .maybeSingle();
+
+    if (fetchErr || !appRow) {
+      return res.status(404).json({ error: 'Recruitment application not found.' });
+    }
+
+    const existingParsed = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+    const effectiveFormPath = formPath || existingParsed.verification?.verification_form_path || null;
+    const effectiveFormName = formName || existingParsed.verification?.verification_form_name || null;
+
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = sha256Hex(rawToken);
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const verificationRef = generateReferenceCode('EMC-VER');
+
+    const embeddedVerification: RecruitmentVerificationMeta = {
+      ...(existingParsed.verification || {}),
+      verification_reference: verificationRef,
+      token_hash: tokenHash,
+      verification_form_path: effectiveFormPath,
+      verification_form_name: effectiveFormName,
+      approval_note: approvalNote,
+      status: 'pending',
+      expires_at: expiresAt,
+      approved_at: existingParsed.verification?.approved_at || nowIso,
+      finger_label: null,
+      full_name_confirmed: null,
+      declaration_accepted: false,
+      fingerprint_digest: null,
+      fingerprint_data_url: null,
+      verified_at: null,
+    };
+
+    const updatedSupportingDoc = serializeRecruitmentDocuments({
+      cv: existingParsed.cv,
+      licence: existingParsed.licence,
+      passport: existingParsed.passport,
+      legacy: existingParsed.legacy,
+      verification: embeddedVerification,
+    });
+
+    const { error: updateAppErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .update({
+        status: 'accepted',
+        decision_reason: approvalNote,
+        supporting_document_path: updatedSupportingDoc,
+        reviewed_by: caller.profile.id,
+        reviewed_at: nowIso,
+      })
+      .eq('id', appId);
+
+    if (updateAppErr) {
+      return res.status(500).json({ error: updateAppErr.message });
+    }
+
+    // Also persist to normalized recruitment_verifications table if migration 004 is applied
+    const { error: verUpsertErr } = await supabaseAdmin
+      .from('recruitment_verifications')
+      .insert({
+        application_id: appId,
+        verification_reference: verificationRef,
+        token_hash: tokenHash,
+        verification_form_path: effectiveFormPath,
+        verification_form_name: effectiveFormName,
+        approval_note: approvalNote,
+        status: 'pending',
+        expires_at: expiresAt,
+        created_by: caller.profile.id,
+      });
+
+    if (verUpsertErr && !isMissingTableError(verUpsertErr)) {
+      // Non-fatal if duplicate ref; log cleanly without failing approval
+      console.warn('recruitment_verifications insert warning:', verUpsertErr.message);
+    }
+
+    const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
+    const verificationLink = `${appUrl}/verify-documents?token=${rawToken}`;
+    const smsContent = buildApprovalSmsMessage({
+      applicantName: String(appRow.applicant_name || 'Applicant'),
+      applicationReference: String(appRow.application_reference),
+      verificationLink,
+    });
+
+    const smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
+      event_name: 'recruitment_approved_verification',
+      recipient_type: 'applicant',
+      recipient_reference: appId,
+      phone_number: String(appRow.phone),
+      message_category: 'recruitment',
+      message_content: smsContent,
+      idempotency_key: `rec_verify_${appId}_${tokenHash.slice(0, 12)}`,
+    });
+
+    await supabaseAdmin.from('audit_logs').insert({
+      actor_profile_id: caller.profile.id,
+      actor_role: caller.profile.role,
+      action: 'recruitment_approved_verification_sent',
+      entity_type: 'recruitment_applications',
+      entity_id: appId,
+      details: {
+        verification_reference: verificationRef,
+        has_verification_form: Boolean(effectiveFormPath),
+        sms_status: smsResult?.status || 'unknown',
+      },
+    });
+
+    return res.json({
+      status: 'approved',
+      verification_reference: verificationRef,
+      verification_link: verificationLink,
+      expires_at: expiresAt,
+      verification_form_path: effectiveFormPath,
+      verification_form_name: effectiveFormName,
+      sms: smsResult,
+    });
+  });
+
+  // Public Token-Gated Endpoint: Fetch applicant verification packet & signed document URLs
+  app.get('/api/recruitment/verification-info', async (req: Request, res: Response) => {
+    const token = String(req.query.token || '').trim();
+    if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) {
+      return res.status(400).json({ error: 'Invalid verification link token.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials are not configured.' });
+    }
+
+    try {
+      const match = await findVerificationByToken(supabaseAdmin, token);
+      if (!match || !match.application) {
+        return res.status(404).json({ error: 'Verification link is invalid or no longer active.' });
+      }
+
+      const appRow = match.application;
+      const ver = match.verification;
+      const parsedDocs = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+
+      const isVerified = ver.status === 'verified';
+      const expiresAt = typeof ver.expires_at === 'string' ? ver.expires_at : null;
+      if (!isVerified && expiresAt && new Date(expiresAt) < new Date()) {
+        return res.status(410).json({
+          error: 'This verification link has expired. Please contact ELIS-McCORNIEL CONSULT LTD for a new link.',
+        });
+      }
+
+      const signIfPresent = async (storagePath: string | null | undefined) => {
+        if (!storagePath || !isSafeRecruitmentStoragePath(storagePath)) return null;
+        const { data } = await supabaseAdmin.storage
+          .from('recruitment-documents')
+          .createSignedUrl(storagePath, 600);
+        return data?.signedUrl || null;
+      };
+
+      const formPath =
+        (typeof ver.verification_form_path === 'string' && ver.verification_form_path) ||
+        parsedDocs.verification?.verification_form_path ||
+        null;
+      const formName =
+        (typeof ver.verification_form_name === 'string' && ver.verification_form_name) ||
+        parsedDocs.verification?.verification_form_name ||
+        null;
+
+      const [formUrl, cvUrl, licenceUrl, passportUrl, legacyUrl, settingsRes] = await Promise.all([
+        signIfPresent(formPath),
+        signIfPresent(parsedDocs.cv),
+        signIfPresent(parsedDocs.licence),
+        signIfPresent(parsedDocs.passport),
+        signIfPresent(parsedDocs.legacy),
+        supabaseAdmin.from('company_settings').select('company_name, manager_name').limit(1).maybeSingle(),
+      ]);
+
+      return res.json({
+        application: {
+          id: appRow.id,
+          application_reference: appRow.application_reference,
+          applicant_name: appRow.applicant_name,
+          profession: appRow.profession,
+          phone: appRow.phone,
+          email: appRow.email || null,
+          qualifications: appRow.qualifications,
+          approved_at:
+            (typeof ver.approved_at === 'string' && ver.approved_at) ||
+            (typeof appRow.reviewed_at === 'string' && appRow.reviewed_at) ||
+            null,
+        },
+        verification: {
+          verification_reference: ver.verification_reference || '',
+          status: ver.status || 'pending',
+          expires_at: expiresAt,
+          approval_note:
+            (typeof ver.approval_note === 'string' && ver.approval_note) ||
+            (typeof appRow.decision_reason === 'string' && appRow.decision_reason) ||
+            null,
+          verification_form_path: formPath,
+          verification_form_name: formName,
+          verification_form_url: formUrl,
+          finger_label: isVerified ? ver.finger_label || null : null,
+          full_name_confirmed: isVerified ? ver.full_name_confirmed || null : null,
+          fingerprint_digest: isVerified ? ver.fingerprint_digest || null : null,
+          fingerprint_data_url: isVerified ? ver.fingerprint_data_url || null : null,
+          verified_at: isVerified ? ver.verified_at || null : null,
+        },
+        submitted_documents: {
+          cv_path: parsedDocs.cv || null,
+          cv_url: cvUrl,
+          licence_path: parsedDocs.licence || null,
+          licence_url: licenceUrl,
+          passport_path: parsedDocs.passport || null,
+          passport_url: passportUrl,
+          legacy_path: parsedDocs.legacy || null,
+          legacy_url: legacyUrl,
+        },
+        company: {
+          company_name: settingsRes.data?.company_name || 'ELIS-McCORNIEL CONSULT LTD',
+          manager_name: settingsRes.data?.manager_name || 'Francis Elikem Kosi Mawusi',
+        },
+      });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to retrieve verification details.',
+      });
+    }
+  });
+
+  // Public Token-Gated Endpoint: Complete on-screen fingerprint verification
+  app.post('/api/recruitment/verify-fingerprint', async (req: Request, res: Response) => {
+    const body = req.body as {
+      token?: string;
+      finger_label?: string;
+      full_name_confirmed?: string;
+      declaration_accepted?: boolean;
+      fingerprint_data_url?: string;
+    };
+
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) {
+      return res.status(400).json({ error: 'Invalid verification token.' });
+    }
+
+    const fingerLabel = typeof body.finger_label === 'string' ? body.finger_label.trim() : '';
+    if (!(FINGER_OPTIONS as readonly string[]).includes(fingerLabel)) {
+      return res.status(400).json({ error: 'Please select a valid finger for verification.' });
+    }
+
+    const fullNameConfirmed =
+      typeof body.full_name_confirmed === 'string' ? body.full_name_confirmed.trim() : '';
+    if (fullNameConfirmed.length < 2 || fullNameConfirmed.length > 160) {
+      return res.status(400).json({ error: 'Please type your full name to confirm identity.' });
+    }
+
+    if (body.declaration_accepted !== true) {
+      return res.status(400).json({
+        error: 'Please accept the verification declaration before completing fingerprinting.',
+      });
+    }
+
+    if (!body.fingerprint_data_url || !isSafePngDataUrl(body.fingerprint_data_url)) {
+      return res.status(400).json({
+        error: 'Valid on-screen fingerprint impression is required. Please scan your finger again.',
+      });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials are not configured.' });
+    }
+
+    try {
+      const match = await findVerificationByToken(supabaseAdmin, token);
+      if (!match || !match.application) {
+        return res.status(404).json({ error: 'Verification link is invalid or expired.' });
+      }
+
+      const appRow = match.application;
+      const ver = match.verification;
+      if (ver.status === 'verified') {
+        return res.json({
+          status: 'already_verified',
+          verification: {
+            verification_reference: ver.verification_reference,
+            status: 'verified',
+            finger_label: ver.finger_label,
+            full_name_confirmed: ver.full_name_confirmed,
+            fingerprint_digest: ver.fingerprint_digest,
+            fingerprint_data_url: ver.fingerprint_data_url,
+            verified_at: ver.verified_at,
+          },
+        });
+      }
+
+      const expiresAt = typeof ver.expires_at === 'string' ? ver.expires_at : null;
+      if (expiresAt && new Date(expiresAt) < new Date()) {
+        return res.status(410).json({ error: 'This verification link has expired.' });
+      }
+
+      const verifiedAt = new Date().toISOString();
+      const verificationRef = String(ver.verification_reference || generateReferenceCode('EMC-VER'));
+      const digestInput = [
+        verificationRef,
+        String(appRow.application_reference),
+        fingerLabel,
+        fullNameConfirmed,
+        verifiedAt,
+        sha256Hex(body.fingerprint_data_url),
+      ].join('|');
+      const authoritativeDigest = sha256Hex(digestInput);
+
+      // Update normalized table when available
+      if (match.source === 'table' && typeof ver.id === 'string') {
+        await supabaseAdmin
+          .from('recruitment_verifications')
+          .update({
+            status: 'verified',
+            finger_label: fingerLabel,
+            full_name_confirmed: fullNameConfirmed,
+            declaration_accepted: true,
+            fingerprint_digest: authoritativeDigest,
+            fingerprint_data_url: body.fingerprint_data_url,
+            verified_at: verifiedAt,
+            updated_at: verifiedAt,
+          })
+          .eq('id', ver.id);
+      }
+
+      // Sync embedded metadata on recruitment_applications so Admin Dashboard updates via Realtime immediately
+      const existingParsed = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+      const updatedSupportingDoc = serializeRecruitmentDocuments({
+        cv: existingParsed.cv,
+        licence: existingParsed.licence,
+        passport: existingParsed.passport,
+        legacy: existingParsed.legacy,
+        verification: {
+          ...(existingParsed.verification || {}),
+          verification_reference: verificationRef,
+          token_hash:
+            existingParsed.verification?.token_hash ||
+            (typeof ver.token_hash === 'string' ? ver.token_hash : sha256Hex(token)),
+          verification_form_path:
+            existingParsed.verification?.verification_form_path ||
+            (typeof ver.verification_form_path === 'string' ? ver.verification_form_path : null),
+          verification_form_name:
+            existingParsed.verification?.verification_form_name ||
+            (typeof ver.verification_form_name === 'string' ? ver.verification_form_name : null),
+          approval_note:
+            existingParsed.verification?.approval_note ||
+            (typeof ver.approval_note === 'string' ? ver.approval_note : null),
+          status: 'verified',
+          expires_at: expiresAt,
+          approved_at:
+            existingParsed.verification?.approved_at ||
+            (typeof appRow.reviewed_at === 'string' ? appRow.reviewed_at : null),
+          finger_label: fingerLabel,
+          full_name_confirmed: fullNameConfirmed,
+          declaration_accepted: true,
+          fingerprint_digest: authoritativeDigest,
+          fingerprint_data_url: body.fingerprint_data_url,
+          verified_at: verifiedAt,
+        },
+      });
+
+      await supabaseAdmin
+        .from('recruitment_applications')
+        .update({
+          status: 'verified',
+          supporting_document_path: updatedSupportingDoc,
+          updated_at: verifiedAt,
+        })
+        .eq('id', appRow.id);
+
+      await createInAppNotificationsForAdmins(supabaseAdmin, {
+        event_name: 'applicant_fingerprint_verified',
+        category: 'Recruitment',
+        title: `Documents Verified (${String(appRow.application_reference)})`,
+        message: `${fullNameConfirmed} completed on-screen fingerprint verification (${fingerLabel}).`,
+        deep_link: '/admin/recruitment',
+      });
+
+      await supabaseAdmin.from('audit_logs').insert({
+        actor_profile_id: null,
+        actor_role: 'applicant',
+        action: 'recruitment_fingerprint_verified',
+        entity_type: 'recruitment_applications',
+        entity_id: String(appRow.id),
+        details: {
+          verification_reference: verificationRef,
+          finger_label: fingerLabel,
+          digest_prefix: authoritativeDigest.slice(0, 16),
+        },
+      });
+
+      return res.json({
+        status: 'verified',
+        verification: {
+          verification_reference: verificationRef,
+          status: 'verified',
+          finger_label: fingerLabel,
+          full_name_confirmed: fullNameConfirmed,
+          fingerprint_digest: authoritativeDigest,
+          fingerprint_data_url: body.fingerprint_data_url,
+          verified_at: verifiedAt,
+        },
+      });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to save fingerprint verification.',
+      });
+    }
   });
 
   // Verify Staff Activation Token (GET) and Complete Activation (POST)

@@ -443,7 +443,8 @@ export function buildSeoMetadata(params: {
     pathname.startsWith('/professional') ||
     pathname === '/portal' ||
     pathname === '/portal/login' ||
-    pathname === '/activate';
+    pathname === '/activate' ||
+    pathname === '/verify-documents';
 
   if (isPrivatePortal) {
     const portalTitle = pathname.startsWith('/admin')
@@ -454,7 +455,9 @@ export function buildSeoMetadata(params: {
           ? 'Practitioner Care Portal | ELIS-McCORNIEL'
           : pathname === '/activate'
             ? 'Practitioner Activation | ELIS-McCORNIEL'
-            : 'Staff & Family Portal Sign In | ELIS-McCORNIEL';
+            : pathname === '/verify-documents'
+              ? 'Document & Fingerprint Verification | ELIS-McCORNIEL'
+              : 'Staff & Family Portal Sign In | ELIS-McCORNIEL';
     const description =
       'Authorised access portal for ELIS-McCORNIEL CONSULT LTD clinical administration, practitioners, and verified family representatives.';
     const canonicalUrl = `${baseUrl}${pathname}`;

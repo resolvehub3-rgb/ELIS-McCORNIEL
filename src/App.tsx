@@ -25,6 +25,9 @@ const FamilyPortal = lazy(() =>
 const ProfessionalPortal = lazy(() =>
   import('./pages/professional/ProfessionalPortal').then((m) => ({ default: m.ProfessionalPortal }))
 );
+const VerifyDocumentsPage = lazy(() =>
+  import('./pages/public/VerifyDocumentsPage').then((m) => ({ default: m.VerifyDocumentsPage }))
+);
 
 const PortalLoadingFallback: React.FC = () => (
   <div className="min-h-screen flex items-center justify-center bg-[#F3F7FA] text-sm font-semibold text-[#092E69]">
@@ -240,6 +243,10 @@ const AppRouter: React.FC = () => {
           <RequestCarePage onNavigate={navigate} />
         ) : path === '/careers' ? (
           <RecruitmentPage onNavigate={navigate} />
+        ) : path === '/verify-documents' ? (
+          <Suspense fallback={<PortalLoadingFallback />}>
+            <VerifyDocumentsPage onNavigate={navigate} />
+          </Suspense>
         ) : (
           <HomePage companySettings={companySettings} onNavigate={navigate} />
         )}

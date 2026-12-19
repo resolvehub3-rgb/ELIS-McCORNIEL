@@ -246,14 +246,30 @@ export const RecruitmentDocumentUploader: React.FC<RecruitmentDocumentUploaderPr
     }
   };
 
+  const uploadedCount = RECRUITMENT_DOC_ORDER.filter(
+    (slot) => value[slot].status === 'uploaded' && Boolean(value[slot].storagePath)
+  ).length;
+  const allUploaded = uploadedCount === RECRUITMENT_DOC_ORDER.length;
+
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="block text-xs font-semibold text-[#092E69]">
-          Supporting Documents
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#092E69]">
+          <span>
+            Supporting Documents <span className="text-red-600" aria-hidden="true">*</span>
+          </span>
+          <span className="text-[11px] font-medium text-slate-500">
+            (All 3 required)
+          </span>
         </span>
-        <span className="text-[11px] text-slate-500">
-          Max 20 MB per file · Uploads immediately on selection
+        <span
+          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+            allUploaded
+              ? 'bg-[#079D8B]/15 text-[#057D6E]'
+              : 'bg-amber-50 text-amber-800 border border-amber-200'
+          }`}
+        >
+          {uploadedCount} of {RECRUITMENT_DOC_ORDER.length} uploaded
         </span>
       </div>
 
@@ -291,6 +307,7 @@ export const RecruitmentDocumentUploader: React.FC<RecruitmentDocumentUploaderPr
                 id={inputId}
                 type="file"
                 accept={spec.accept}
+                aria-required="true"
                 disabled={disabled || state.status === 'uploading'}
                 onChange={(e) => {
                   void handleFileSelect(slot, e.target.files?.[0] || null);
@@ -307,7 +324,7 @@ export const RecruitmentDocumentUploader: React.FC<RecruitmentDocumentUploaderPr
                     <Icon className="h-4.5 w-4.5" />
                   </span>
                   <span className="text-xs font-bold text-[#092E69] leading-tight">
-                    {spec.buttonLabel}
+                    {spec.buttonLabel} <span className="text-red-600" aria-hidden="true">*</span>
                   </span>
                   <span className="text-[11px] text-slate-500 leading-tight">
                     {spec.formatHint}

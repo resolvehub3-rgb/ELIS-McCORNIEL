@@ -1088,6 +1088,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'recruitment' && (
         <RecruitmentAdminModule
           applications={recruitmentApps}
+          companySettings={companySettings}
           onRefresh={() => void loadAllAdminData()}
           onNotify={notify}
         />

@@ -3,10 +3,15 @@ import {
   Briefcase,
   Building2,
   Check,
+  CheckCircle2,
+  ClipboardCheck,
+  Copy,
+  Download,
   ExternalLink,
   FileBadge2,
   FileText,
   FileUp,
+  Fingerprint,
   Globe,
   IdCard,
   Loader2,
@@ -15,6 +20,7 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  Upload,
   Video,
   X,
 } from 'lucide-react';
@@ -24,9 +30,14 @@ import { useAuth } from '../../../hooks/useAuth';
 import type { CompanySettings, MediaAsset, Patient, StaffProfile } from '../../../types/database';
 import { formatGhanaDateTime } from '../../../utils/healthcare';
 import {
+  VERIFICATION_FORM_ACCEPT,
+  buildVerificationFormStoragePath,
+  formatFileSize,
   getFilenameFromStoragePath,
   parseRecruitmentDocuments,
+  validateVerificationFormFile,
 } from '../../../utils/recruitmentDocs';
+import { downloadVerifiedDocumentsPdf } from '../../../utils/verifiedDocPdf';
 
 interface RecruitmentAppRow {
   id: string;
@@ -40,6 +51,7 @@ interface RecruitmentAppRow {
   supporting_document_path: string | null;
   status: string;
   decision_reason: string | null;
+  reviewed_at?: string | null;
   created_at: string;
 }
 
@@ -361,12 +373,26 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
 
 interface RecruitmentAdminProps {
   applications: RecruitmentAppRow[];
+  companySettings?: CompanySettings | null;
   onRefresh: () => void;
   onNotify: (msg: string, type?: 'ok' | 'err') => void;
 }
 
+interface ApprovalDispatchResult {
+  applicationId: string;
+  applicationReference: string;
+  applicantName: string;
+  phone: string;
+  verificationReference: string;
+  verificationLink: string;
+  expiresAt: string;
+  smsStatus: string;
+  smsDetail?: string | null;
+}
+
 export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
   applications,
+  companySettings,
   onRefresh,
   onNotify,
 }) => {
@@ -375,6 +401,204 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
   const [reason, setReason] = useState('');
   const [signedLinks, setSignedLinks] = useState<Record<string, string>>({});
   const [loadingLinkKey, setLoadingLinkKey] = useState<string | null>(null);
+
+  // Approval & verification form upload modal state
+  const [approveApp, setApproveApp] = useState<RecruitmentAppRow | null>(null);
+  const [verificationFile, setVerificationFile] = useState<File | null>(null);
+  const [verificationFileError, setVerificationFileError] = useState<string | null>(null);
+  const [approvalNote, setApprovalNote] = useState('');
+  const [approving, setApproving] = useState(false);
+  const [approvalResult, setApprovalResult] = useState<ApprovalDispatchResult | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
+
+  const openApproveModal = (app: RecruitmentAppRow) => {
+    const parsed = parseRecruitmentDocuments(app.supporting_document_path);
+    setApproveApp(app);
+    setVerificationFile(null);
+    setVerificationFileError(null);
+    setApprovalNote(parsed.verification?.approval_note || '');
+  };
+
+  const closeApproveModal = () => {
+    if (approving) return;
+    setApproveApp(null);
+    setVerificationFile(null);
+    setVerificationFileError(null);
+    setApprovalNote('');
+  };
+
+  const handleSelectVerificationForm = (file: File | null) => {
+    setVerificationFileError(null);
+    if (!file) {
+      setVerificationFile(null);
+      return;
+    }
+    const validation = validateVerificationFormFile(file);
+    if (!validation.ok) {
+      setVerificationFile(null);
+      setVerificationFileError(validation.error);
+      return;
+    }
+    setVerificationFile(file);
+  };
+
+  const handleApproveAndSendSms = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!approveApp) return;
+
+    const existingMeta = parseRecruitmentDocuments(approveApp.supporting_document_path).verification;
+    const hasExistingForm = Boolean(existingMeta?.verification_form_path);
+
+    if (!verificationFile && !hasExistingForm) {
+      setVerificationFileError(
+        'Please upload the verification form (PDF, Word, JPG, or PNG) for the applicant to review and verify.'
+      );
+      return;
+    }
+
+    setApproving(true);
+    setVerificationFileError(null);
+    try {
+      let uploadedPath: string | null = existingMeta?.verification_form_path || null;
+      let uploadedName: string | null = existingMeta?.verification_form_name || null;
+
+      if (verificationFile) {
+        if (!supabase) {
+          throw new Error('Supabase storage is not configured.');
+        }
+        const validation = validateVerificationFormFile(verificationFile);
+        if (!validation.ok) {
+          setVerificationFileError(validation.error);
+          setApproving(false);
+          return;
+        }
+        const storagePath = buildVerificationFormStoragePath(approveApp.id, verificationFile.name);
+        const { error: uploadErr } = await supabase.storage
+          .from('recruitment-documents')
+          .upload(storagePath, verificationFile, {
+            contentType: validation.contentType,
+            upsert: false,
+          });
+        if (uploadErr) {
+          throw new Error(`Verification form upload failed: ${uploadErr.message}`);
+        }
+        uploadedPath = storagePath;
+        uploadedName = verificationFile.name;
+      }
+
+      const res = await authorizedFetch('/api/admin/recruitment/approve', {
+        method: 'POST',
+        body: JSON.stringify({
+          application_id: approveApp.id,
+          verification_form_path: uploadedPath,
+          verification_form_name: uploadedName,
+          approval_note: approvalNote.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        verification_reference?: string;
+        verification_link?: string;
+        expires_at?: string;
+        sms?: { status?: string; error?: string; message?: string };
+      };
+
+      if (!res.ok || !data.verification_link) {
+        throw new Error(data.error || 'Failed to approve application and generate verification link.');
+      }
+
+      const smsStatus = data.sms?.status || 'unknown';
+      setApprovalResult({
+        applicationId: approveApp.id,
+        applicationReference: approveApp.application_reference,
+        applicantName: approveApp.applicant_name,
+        phone: approveApp.phone,
+        verificationReference: data.verification_reference || '',
+        verificationLink: data.verification_link,
+        expiresAt: data.expires_at || '',
+        smsStatus,
+        smsDetail: data.sms?.error || data.sms?.message || null,
+      });
+      setCopiedLink(false);
+
+      if (smsStatus === 'failed') {
+        onNotify(
+          `Application approved, but SMS delivery failed (${data.sms?.error || 'check SasuSync settings'}). You can copy and share the verification link below.`,
+          'err'
+        );
+      } else {
+        onNotify(
+          `Application ${approveApp.application_reference} approved and SMS verification link status: ${smsStatus}.`
+        );
+      }
+
+      setApproveApp(null);
+      setVerificationFile(null);
+      setApprovalNote('');
+      onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to approve application.';
+      setVerificationFileError(msg);
+      onNotify(msg, 'err');
+    } finally {
+      setApproving(false);
+    }
+  };
+
+  const handleCopyVerificationLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedLink(true);
+      onNotify('Verification link copied to clipboard.');
+    } catch {
+      onNotify('Unable to copy automatically. Please select and copy the link text.', 'err');
+    }
+  };
+
+  const handleDownloadVerifiedPdf = async (app: RecruitmentAppRow) => {
+    const parsedDocs = parseRecruitmentDocuments(app.supporting_document_path);
+    const v = parsedDocs.verification;
+    if (!v || v.status !== 'verified' || !v.verified_at || !v.fingerprint_digest) {
+      onNotify('Applicant has not completed fingerprint verification yet.', 'err');
+      return;
+    }
+
+    setDownloadingPdfId(app.id);
+    try {
+      await downloadVerifiedDocumentsPdf({
+        applicationReference: app.application_reference,
+        verificationReference: v.verification_reference || `EMC-VER-${app.application_reference}`,
+        applicantName: app.applicant_name,
+        profession: app.profession,
+        phone: app.phone,
+        email: app.email,
+        qualifications: app.qualifications,
+        approvedAt: v.approved_at || app.reviewed_at || null,
+        verifiedAt: v.verified_at,
+        fingerLabel: v.finger_label || 'Right Thumb',
+        fullNameConfirmed: v.full_name_confirmed || app.applicant_name,
+        fingerprintDigest: v.fingerprint_digest,
+        fingerprintDataUrl: v.fingerprint_data_url || null,
+        verificationFormName: v.verification_form_name || null,
+        verificationFormPath: v.verification_form_path || null,
+        approvalNote: v.approval_note || app.decision_reason || null,
+        submittedDocuments: {
+          cvPath: parsedDocs.cv || null,
+          licencePath: parsedDocs.licence || null,
+          passportPath: parsedDocs.passport || null,
+          legacyPath: parsedDocs.legacy || null,
+        },
+        companyName: companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD',
+        managerName: companySettings?.manager_name || 'Francis Elikem Kosi Mawusi',
+      });
+      onNotify(`Verified PDF certificate downloaded for ${app.applicant_name}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to generate verified PDF.', 'err');
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
 
   const prepareSignedLink = async (cacheKey: string, storagePath: string) => {
     if (!supabase) {
@@ -393,7 +617,7 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
     setSignedLinks((prev) => ({ ...prev, [cacheKey]: data.signedUrl }));
   };
 
-  const updateDecision = async (app: RecruitmentAppRow, status: 'verified' | 'accepted' | 'rejected', note?: string) => {
+  const updateDecision = async (app: RecruitmentAppRow, status: 'rejected', note?: string) => {
     if (!supabase) return;
     await supabase
       .from('recruitment_applications')
@@ -424,6 +648,65 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
 
   return (
     <div className="space-y-4">
+      {approvalResult && (
+        <div
+          role="status"
+          className={`rounded-2xl border p-5 space-y-3 shadow-sm ${
+            approvalResult.smsStatus === 'failed'
+              ? 'border-amber-300 bg-amber-50'
+              : 'border-[#079D8B]/40 bg-[#F2FBF9]'
+          }`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <p className="flex items-center gap-2 text-sm font-bold text-[#092E69]">
+                <CheckCircle2 className="h-4 w-4 text-[#079D8B]" />
+                <span>
+                  Approved: {approvalResult.applicantName} ({approvalResult.applicationReference})
+                </span>
+              </p>
+              <p className="text-xs text-slate-700">
+                Verification Ref: <strong className="font-mono">{approvalResult.verificationReference}</strong>
+                {' · '}SMS to {approvalResult.phone}:{' '}
+                <strong className="uppercase">{approvalResult.smsStatus.replace(/_/g, ' ')}</strong>
+                {approvalResult.smsDetail ? ` (${approvalResult.smsDetail})` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setApprovalResult(null)}
+              className="rounded-md p-1 text-slate-500 hover:bg-white/80 hover:text-[#092E69] cursor-pointer"
+              aria-label="Dismiss approval summary"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              readOnly
+              value={approvalResult.verificationLink}
+              aria-label="Verification link"
+              className="flex-1 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-[#092E69]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCopyVerificationLink(approvalResult.verificationLink)}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#092E69] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer"
+            >
+              {copiedLink ? <ClipboardCheck className="h-3.5 w-3.5 text-[#F3DB16]" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
+            </button>
+          </div>
+          {approvalResult.expiresAt && (
+            <p className="text-[11px] text-slate-600">
+              Link expires {formatGhanaDateTime(approvalResult.expiresAt)} (Africa/Accra). For security, this token is hashed in the database and only displayed here immediately after approval.
+            </p>
+          )}
+        </div>
+      )}
+
       {applications.length === 0 ? (
         <AdminSurfaceCard>
           <AdminEmptyState
@@ -435,88 +718,311 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
       ) : (
         applications.map((app) => {
           const parsedDocs = parseRecruitmentDocuments(app.supporting_document_path);
+          const verification = parsedDocs.verification;
+          const isApproved = app.status === 'accepted' || app.status === 'verified';
+          const isVerified = verification?.status === 'verified';
+
           const docItems: Array<{ key: string; label: string; path: string; Icon: React.ComponentType<{ className?: string }> }> = [];
           if (parsedDocs.cv) docItems.push({ key: `${app.id}:cv`, label: 'CV (Word)', path: parsedDocs.cv, Icon: FileText });
           if (parsedDocs.licence) docItems.push({ key: `${app.id}:licence`, label: 'Licence (PDF)', path: parsedDocs.licence, Icon: FileBadge2 });
           if (parsedDocs.passport) docItems.push({ key: `${app.id}:passport`, label: 'Passport', path: parsedDocs.passport, Icon: IdCard });
           if (parsedDocs.legacy) docItems.push({ key: `${app.id}:legacy`, label: 'Supporting Document', path: parsedDocs.legacy, Icon: FileText });
+          if (verification?.verification_form_path) {
+            docItems.push({
+              key: `${app.id}:verification_form`,
+              label: verification.verification_form_name
+                ? `Verification Form (${verification.verification_form_name})`
+                : 'Verification Form',
+              path: verification.verification_form_path,
+              Icon: ShieldCheck,
+            });
+          }
 
           return (
-          <article
-            key={app.id}
-            className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-mono font-bold text-[#092E69]">
-                {app.application_reference} · {app.applicant_name} ({app.profession})
-              </span>
-              <span className="font-semibold text-[#079D8B] uppercase">{app.status}</span>
-            </div>
-            <p className="text-xs text-slate-600">
-              Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
-            </p>
-            <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
-            {docItems.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2">
-                {docItems.map(({ key, label, path, Icon }) => {
-                  const signedUrl = signedLinks[key];
-                  const isBusy = loadingLinkKey === key;
-                  const fileName = getFilenameFromStoragePath(path);
-                  return signedUrl ? (
-                    <a
-                      key={key}
-                      href={signedUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/50 bg-[#F2FBF9] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#EAF1FA] transition-colors"
-                    >
-                      <Icon className="h-3.5 w-3.5 text-[#079D8B]" />
-                      <span>Open {label}</span>
-                      <ExternalLink className="h-3 w-3 text-[#079D8B]" />
-                    </a>
-                  ) : (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void prepareSignedLink(key, path)}
-                      title={fileName}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-[#F3F7FA] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#079D8B]/60 hover:bg-[#EAF1FA] disabled:opacity-60 transition-colors cursor-pointer"
-                    >
-                      {isBusy ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#079D8B]" />
-                      ) : (
+            <article
+              key={app.id}
+              className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-mono font-bold text-[#092E69]">
+                  {app.application_reference} · {app.applicant_name} ({app.profession})
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isVerified ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                      <Fingerprint className="h-3.5 w-3.5" />
+                      Fingerprint Verified
+                    </span>
+                  ) : isApproved ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                      <Fingerprint className="h-3.5 w-3.5" />
+                      Awaiting Fingerprint
+                    </span>
+                  ) : null}
+                  <span className="font-semibold text-[#079D8B] uppercase">{app.status}</span>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-600">
+                Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
+              </p>
+              <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
+
+              {isVerified && verification?.verified_at && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900 space-y-1">
+                  <p className="font-semibold">
+                    Verified on {formatGhanaDateTime(verification.verified_at)} · Finger:{' '}
+                    {verification.finger_label || 'Recorded'} · Confirmed Name:{' '}
+                    {verification.full_name_confirmed || app.applicant_name}
+                  </p>
+                  {verification.fingerprint_digest && (
+                    <p className="font-mono text-[11px] text-emerald-800 break-all">
+                      SHA-256: {verification.fingerprint_digest}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {docItems.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {docItems.map(({ key, label, path, Icon }) => {
+                    const signedUrl = signedLinks[key];
+                    const isBusy = loadingLinkKey === key;
+                    const fileName = getFilenameFromStoragePath(path);
+                    return signedUrl ? (
+                      <a
+                        key={key}
+                        href={signedUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/50 bg-[#F2FBF9] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#EAF1FA] transition-colors"
+                      >
                         <Icon className="h-3.5 w-3.5 text-[#079D8B]" />
+                        <span>Open {label}</span>
+                        <ExternalLink className="h-3 w-3 text-[#079D8B]" />
+                      </a>
+                    ) : (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void prepareSignedLink(key, path)}
+                        title={fileName}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-[#F3F7FA] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#079D8B]/60 hover:bg-[#EAF1FA] disabled:opacity-60 transition-colors cursor-pointer"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#079D8B]" />
+                        ) : (
+                          <Icon className="h-3.5 w-3.5 text-[#079D8B]" />
+                        )}
+                        <span>{label}: {fileName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {app.status !== 'rejected' && (
+                <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                  {!isApproved ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openApproveModal(app)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Approve &amp; Send SMS Link</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRejectApp(app)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {isVerified && (
+                        <button
+                          type="button"
+                          disabled={downloadingPdfId === app.id}
+                          onClick={() => void handleDownloadVerifiedPdf(app)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#092E69] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#06214D] disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          {downloadingPdfId === app.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5 text-[#F3DB16]" />
+                          )}
+                          <span>Download Verified PDF</span>
+                        </button>
                       )}
-                      <span>{label}: {fileName}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            {app.status !== 'accepted' && app.status !== 'rejected' && (
-              <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => void updateDecision(app, 'accepted', 'Qualifications verified')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  Accept Application
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRejectApp(app)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Reject
-                </button>
-              </div>
-            )}
-          </article>
+                      <button
+                        type="button"
+                        onClick={() => openApproveModal(app)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/60 bg-white px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F2FBF9] transition-colors cursor-pointer"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#079D8B]" />
+                        <span>Update Form &amp; Resend SMS</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </article>
           );
         })
+      )}
+
+      {approveApp && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="approve-rec-title"
+        >
+          <form
+            onSubmit={handleApproveAndSendSms}
+            className="w-full max-w-lg rounded-2xl bg-white p-6 space-y-4 shadow-2xl border border-slate-200"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 id="approve-rec-title" className="text-base font-bold text-[#092E69]">
+                  Approve &amp; Send Verification SMS Link
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  {approveApp.applicant_name} ({approveApp.application_reference}) · SMS to{' '}
+                  <strong>{approveApp.phone}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={approving}
+                onClick={closeApproveModal}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                aria-label="Close approval modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="admin-verification-form-input"
+                className="block text-xs font-semibold text-[#092E69]"
+              >
+                Verification Form to Display to Applicant *
+              </label>
+              <label
+                htmlFor="admin-verification-form-input"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#079D8B]/50 bg-[#F2FBF9]/70 px-4 py-5 text-center cursor-pointer hover:bg-[#EAF8F5] transition-colors"
+              >
+                <Upload className="h-5 w-5 text-[#079D8B]" />
+                {verificationFile ? (
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-[#092E69]">{verificationFile.name}</p>
+                    <p className="text-[11px] text-slate-600">
+                      {formatFileSize(verificationFile.size)} · Ready to upload on approval
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-[#092E69]">
+                      {parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                        ?.verification_form_path
+                        ? 'Choose a new file to replace existing verification form'
+                        : 'Click to upload verification form'}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      PDF, Word (.doc, .docx), JPG, or PNG · Max 20 MB
+                    </p>
+                  </div>
+                )}
+                <input
+                  id="admin-verification-form-input"
+                  type="file"
+                  accept={VERIFICATION_FORM_ACCEPT}
+                  disabled={approving}
+                  onChange={(e) => handleSelectVerificationForm(e.target.files?.[0] || null)}
+                  className="sr-only"
+                />
+              </label>
+              {verificationFileError && (
+                <p role="alert" className="text-xs font-medium text-red-700">
+                  {verificationFileError}
+                </p>
+              )}
+              {!verificationFile &&
+                parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                  ?.verification_form_name && (
+                  <p className="text-[11px] text-slate-600">
+                    Current form on file:{' '}
+                    <strong>
+                      {
+                        parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                          ?.verification_form_name
+                      }
+                    </strong>
+                  </p>
+                )}
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-approval-note"
+                className="block text-xs font-semibold text-[#092E69]"
+              >
+                Approval Note (Optional)
+              </label>
+              <textarea
+                id="admin-approval-note"
+                rows={3}
+                disabled={approving}
+                placeholder="Instructions shown on the applicant verification page and printable PDF certificate..."
+                value={approvalNote}
+                onChange={(e) => setApprovalNote(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#079D8B] focus:outline-none focus:ring-2 focus:ring-[#079D8B]/20"
+              />
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-3 text-[11px] text-slate-600">
+              Upon clicking <strong>Approve &amp; Send SMS</strong>, a single-use 7-day private link
+              will be texted to <strong>{approveApp.phone}</strong> via SasuSync so the applicant
+              can view this form, complete on-screen fingerprinting, and download their verified PDF.
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={approving}
+                onClick={closeApproveModal}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={approving}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                {approving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Approving &amp; Sending SMS...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Approve &amp; Send SMS</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {rejectApp && (

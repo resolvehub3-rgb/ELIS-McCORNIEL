@@ -1,10 +1,41 @@
 export type RecruitmentDocSlot = 'cv' | 'licence' | 'passport';
 
+export type FingerOption =
+  | 'Right Thumb'
+  | 'Left Thumb'
+  | 'Right Index'
+  | 'Left Index';
+
+export const FINGER_OPTIONS: readonly FingerOption[] = [
+  'Right Thumb',
+  'Left Thumb',
+  'Right Index',
+  'Left Index',
+] as const;
+
+export interface RecruitmentVerificationMeta {
+  verification_reference?: string;
+  token_hash?: string;
+  verification_form_path?: string | null;
+  verification_form_name?: string | null;
+  approval_note?: string | null;
+  status?: 'pending' | 'verified' | 'expired';
+  expires_at?: string | null;
+  finger_label?: string | null;
+  full_name_confirmed?: string | null;
+  declaration_accepted?: boolean;
+  fingerprint_digest?: string | null;
+  fingerprint_data_url?: string | null;
+  verified_at?: string | null;
+  approved_at?: string | null;
+}
+
 export interface RecruitmentDocumentPaths {
   cv?: string;
   licence?: string;
   passport?: string;
   legacy?: string;
+  verification?: RecruitmentVerificationMeta;
 }
 
 export interface RecruitmentDocSpec {
@@ -21,6 +52,7 @@ export interface RecruitmentDocSpec {
 }
 
 export const RECRUITMENT_MAX_FILE_BYTES = 20 * 1024 * 1024; // 20 MB (matches Supabase bucket limit)
+export const MAX_FINGERPRINT_DATA_URL_LENGTH = 180_000;
 
 export const RECRUITMENT_DOC_SPECS: Record<RecruitmentDocSlot, RecruitmentDocSpec> = {
   cv: {
@@ -75,6 +107,35 @@ export const RECRUITMENT_DOC_SPECS: Record<RecruitmentDocSlot, RecruitmentDocSpe
   },
 };
 
+export const VERIFICATION_FORM_ALLOWED_EXTENSIONS = [
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.jpg',
+  '.jpeg',
+  '.png',
+] as const;
+
+export const VERIFICATION_FORM_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/jpeg',
+  'image/png',
+] as const;
+
+const VERIFICATION_FORM_EXT_MIME: Readonly<Record<string, string>> = {
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+};
+
+export const VERIFICATION_FORM_ACCEPT =
+  '.pdf,.doc,.docx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png';
+
 export const RECRUITMENT_DOC_ORDER: readonly RecruitmentDocSlot[] = ['cv', 'licence', 'passport'];
 
 export function getFileExtension(fileName: string): string {
@@ -117,6 +178,43 @@ export function validateRecruitmentFile(
   };
 }
 
+export function validateVerificationFormFile(file: {
+  name: string;
+  type: string;
+  size: number;
+}): { ok: true; contentType: string } | { ok: false; error: string } {
+  if (!file.name || file.size <= 0) {
+    return { ok: false, error: 'The selected verification form is empty.' };
+  }
+  if (file.size > RECRUITMENT_MAX_FILE_BYTES) {
+    return {
+      ok: false,
+      error: `Verification form exceeds the 20 MB limit (${formatFileSize(file.size)} selected).`,
+    };
+  }
+  const ext = getFileExtension(file.name);
+  if (!ext || !(VERIFICATION_FORM_ALLOWED_EXTENSIONS as readonly string[]).includes(ext)) {
+    return {
+      ok: false,
+      error: 'Please upload the verification form as a PDF, Word (.doc/.docx), JPG, or PNG file.',
+    };
+  }
+  const normalizedMime = (file.type || '').trim().toLowerCase();
+  if (
+    normalizedMime &&
+    !(VERIFICATION_FORM_ALLOWED_MIME_TYPES as readonly string[]).includes(normalizedMime)
+  ) {
+    return {
+      ok: false,
+      error: 'Please upload the verification form as a PDF, Word (.doc/.docx), JPG, or PNG file.',
+    };
+  }
+  return {
+    ok: true,
+    contentType: normalizedMime || VERIFICATION_FORM_EXT_MIME[ext],
+  };
+}
+
 export function buildRecruitmentStoragePath(
   slot: RecruitmentDocSlot,
   fileName: string,
@@ -134,22 +232,64 @@ export function buildRecruitmentStoragePath(
   return `applications/${slot}/${timestamp}_${suffix}_${finalName}`;
 }
 
+export function buildVerificationFormStoragePath(
+  applicationId: string,
+  fileName: string,
+  timestamp: number = Date.now(),
+  nonce?: string
+): string {
+  const safeAppId = applicationId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'app';
+  const baseName = fileName.trim().split(/[\\/]/).pop() || 'verification_form.pdf';
+  const safeBase = baseName
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 120);
+  const finalName = safeBase || 'verification_form.pdf';
+  const suffix = nonce || Math.random().toString(36).slice(2, 10);
+  return `verifications/${safeAppId}/${timestamp}_${suffix}_${finalName}`;
+}
+
 export function isSafeRecruitmentStoragePath(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 300) return false;
-  if (trimmed.includes('..') || trimmed.includes('\\') || trimmed.includes('\0') || trimmed.includes('://')) {
+  if (
+    trimmed.includes('..') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('\0') ||
+    trimmed.includes('://')
+  ) {
     return false;
   }
-  return /^applications\/(cv\/|licence\/|passport\/)?[a-zA-Z0-9._-]+$/.test(trimmed);
+  return (
+    /^applications\/(cv\/|licence\/|passport\/)?[a-zA-Z0-9._-]+$/.test(trimmed) ||
+    /^verifications\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/.test(trimmed)
+  );
+}
+
+export function isSafePngDataUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_FINGERPRINT_DATA_URL_LENGTH) return false;
+  return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(trimmed);
 }
 
 export function serializeRecruitmentDocuments(docs: {
   cv?: string | null;
   licence?: string | null;
   passport?: string | null;
+  legacy?: string | null;
+  verification?: RecruitmentVerificationMeta | null;
 }): string | null {
-  const cleaned: { v: 1; cv?: string; licence?: string; passport?: string } = { v: 1 };
+  const cleaned: {
+    v: 1;
+    cv?: string;
+    licence?: string;
+    passport?: string;
+    legacy?: string;
+    verification?: RecruitmentVerificationMeta;
+  } = { v: 1 };
   let count = 0;
 
   if (docs.cv && isSafeRecruitmentStoragePath(docs.cv)) {
@@ -163,6 +303,61 @@ export function serializeRecruitmentDocuments(docs: {
   if (docs.passport && isSafeRecruitmentStoragePath(docs.passport)) {
     cleaned.passport = docs.passport.trim();
     count += 1;
+  }
+  if (docs.legacy && isSafeRecruitmentStoragePath(docs.legacy)) {
+    cleaned.legacy = docs.legacy.trim();
+    count += 1;
+  }
+  if (docs.verification && typeof docs.verification === 'object') {
+    const v = docs.verification;
+    const sanitizedVerification: RecruitmentVerificationMeta = {};
+    if (typeof v.verification_reference === 'string' && v.verification_reference.trim()) {
+      sanitizedVerification.verification_reference = v.verification_reference.trim();
+    }
+    if (typeof v.token_hash === 'string' && /^[a-f0-9]{64}$/i.test(v.token_hash.trim())) {
+      sanitizedVerification.token_hash = v.token_hash.trim().toLowerCase();
+    }
+    if (v.verification_form_path && isSafeRecruitmentStoragePath(v.verification_form_path)) {
+      sanitizedVerification.verification_form_path = v.verification_form_path.trim();
+    }
+    if (typeof v.verification_form_name === 'string' && v.verification_form_name.trim()) {
+      sanitizedVerification.verification_form_name = v.verification_form_name.trim().slice(0, 180);
+    }
+    if (typeof v.approval_note === 'string' && v.approval_note.trim()) {
+      sanitizedVerification.approval_note = v.approval_note.trim().slice(0, 600);
+    }
+    if (v.status === 'pending' || v.status === 'verified' || v.status === 'expired') {
+      sanitizedVerification.status = v.status;
+    }
+    if (typeof v.expires_at === 'string' && v.expires_at.trim()) {
+      sanitizedVerification.expires_at = v.expires_at.trim();
+    }
+    if (typeof v.approved_at === 'string' && v.approved_at.trim()) {
+      sanitizedVerification.approved_at = v.approved_at.trim();
+    }
+    if (typeof v.finger_label === 'string' && v.finger_label.trim()) {
+      sanitizedVerification.finger_label = v.finger_label.trim().slice(0, 40);
+    }
+    if (typeof v.full_name_confirmed === 'string' && v.full_name_confirmed.trim()) {
+      sanitizedVerification.full_name_confirmed = v.full_name_confirmed.trim().slice(0, 160);
+    }
+    if (typeof v.declaration_accepted === 'boolean') {
+      sanitizedVerification.declaration_accepted = v.declaration_accepted;
+    }
+    if (typeof v.fingerprint_digest === 'string' && /^[a-f0-9]{64}$/i.test(v.fingerprint_digest.trim())) {
+      sanitizedVerification.fingerprint_digest = v.fingerprint_digest.trim().toLowerCase();
+    }
+    if (v.fingerprint_data_url && isSafePngDataUrl(v.fingerprint_data_url)) {
+      sanitizedVerification.fingerprint_data_url = v.fingerprint_data_url.trim();
+    }
+    if (typeof v.verified_at === 'string' && v.verified_at.trim()) {
+      sanitizedVerification.verified_at = v.verified_at.trim();
+    }
+
+    if (Object.keys(sanitizedVerification).length > 0) {
+      cleaned.verification = sanitizedVerification;
+      count += 1;
+    }
   }
 
   return count > 0 ? JSON.stringify(cleaned) : null;
@@ -182,6 +377,56 @@ export function parseRecruitmentDocuments(
       if (isSafeRecruitmentStoragePath(parsed.cv)) result.cv = parsed.cv.trim();
       if (isSafeRecruitmentStoragePath(parsed.licence)) result.licence = parsed.licence.trim();
       if (isSafeRecruitmentStoragePath(parsed.passport)) result.passport = parsed.passport.trim();
+      if (isSafeRecruitmentStoragePath(parsed.legacy)) result.legacy = parsed.legacy.trim();
+      if (parsed.verification && typeof parsed.verification === 'object') {
+        const v = parsed.verification as Record<string, unknown>;
+        const verification: RecruitmentVerificationMeta = {};
+        if (typeof v.verification_reference === 'string') {
+          verification.verification_reference = v.verification_reference;
+        }
+        if (typeof v.token_hash === 'string' && /^[a-f0-9]{64}$/i.test(v.token_hash)) {
+          verification.token_hash = v.token_hash.toLowerCase();
+        }
+        if (isSafeRecruitmentStoragePath(v.verification_form_path)) {
+          verification.verification_form_path = v.verification_form_path;
+        }
+        if (typeof v.verification_form_name === 'string') {
+          verification.verification_form_name = v.verification_form_name;
+        }
+        if (typeof v.approval_note === 'string') {
+          verification.approval_note = v.approval_note;
+        }
+        if (v.status === 'pending' || v.status === 'verified' || v.status === 'expired') {
+          verification.status = v.status;
+        }
+        if (typeof v.expires_at === 'string') {
+          verification.expires_at = v.expires_at;
+        }
+        if (typeof v.approved_at === 'string') {
+          verification.approved_at = v.approved_at;
+        }
+        if (typeof v.finger_label === 'string') {
+          verification.finger_label = v.finger_label;
+        }
+        if (typeof v.full_name_confirmed === 'string') {
+          verification.full_name_confirmed = v.full_name_confirmed;
+        }
+        if (typeof v.declaration_accepted === 'boolean') {
+          verification.declaration_accepted = v.declaration_accepted;
+        }
+        if (typeof v.fingerprint_digest === 'string' && /^[a-f0-9]{64}$/i.test(v.fingerprint_digest)) {
+          verification.fingerprint_digest = v.fingerprint_digest.toLowerCase();
+        }
+        if (isSafePngDataUrl(v.fingerprint_data_url)) {
+          verification.fingerprint_data_url = v.fingerprint_data_url;
+        }
+        if (typeof v.verified_at === 'string') {
+          verification.verified_at = v.verified_at;
+        }
+        if (Object.keys(verification).length > 0) {
+          result.verification = verification;
+        }
+      }
       return result;
     } catch {
       return {};
@@ -206,4 +451,47 @@ export function getFilenameFromStoragePath(storagePath: string): string {
   const leaf = storagePath.split('/').pop() || storagePath;
   // Strip leading timestamp and random nonce prefix if present
   return leaf.replace(/^\d+_[a-z0-9]{4,12}_/i, '').replace(/^\d+_/, '') || leaf;
+}
+
+export function buildApprovalSmsMessage(params: {
+  applicantName: string;
+  applicationReference: string;
+  verificationLink: string;
+}): string {
+  const firstName = params.applicantName.trim().split(/\s+/)[0] || 'Applicant';
+  return `ELIS-McCORNIEL CONSULT LTD: Congratulations ${firstName}, your recruitment application (${params.applicationReference}) has been approved. Open this link to review your verification form and complete on-screen fingerprinting: ${params.verificationLink}`;
+}
+
+export function getMissingRecruitmentDocs(docs: {
+  cv?: string | null;
+  licence?: string | null;
+  passport?: string | null;
+}): RecruitmentDocSlot[] {
+  const missing: RecruitmentDocSlot[] = [];
+  if (!docs.cv || !isSafeRecruitmentStoragePath(docs.cv) || !docs.cv.startsWith('applications/cv/')) {
+    missing.push('cv');
+  }
+  if (
+    !docs.licence ||
+    !isSafeRecruitmentStoragePath(docs.licence) ||
+    !docs.licence.startsWith('applications/licence/')
+  ) {
+    missing.push('licence');
+  }
+  if (
+    !docs.passport ||
+    !isSafeRecruitmentStoragePath(docs.passport) ||
+    !docs.passport.startsWith('applications/passport/')
+  ) {
+    missing.push('passport');
+  }
+  return missing;
+}
+
+export function areAllRecruitmentDocsUploaded(docs: {
+  cv?: string | null;
+  licence?: string | null;
+  passport?: string | null;
+}): boolean {
+  return getMissingRecruitmentDocs(docs).length === 0;
 }

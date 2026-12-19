@@ -766,29 +766,79 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       </section>
 
       {/* FREQUENTLY ASKED QUESTIONS (SYNCED WITH FAQPAGE JSON-LD) */}
-      <section id="faq" className="border-t border-slate-200 bg-white py-14 sm:py-16 px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-5xl">
-          <div className="max-w-2xl mb-8">
-            <p className="text-xs font-semibold text-[#079D8B]">Care &amp; Recruitment Guide</p>
-            <h2 className="mt-1.5 text-2xl sm:text-3xl font-bold text-[#092E69]">
-              Frequently Asked Questions
-            </h2>
-          </div>
-          <div className="space-y-3">
-            {HOME_HEALTHCARE_FAQS.map((faq) => (
-              <details
-                key={faq.question}
-                className="group rounded-xl border border-slate-200 bg-[#F3F7FA]/60 open:bg-white open:border-[#079D8B]/50 transition-colors"
+      <section
+        id="faq"
+        className="border-t border-slate-200 bg-gradient-to-b from-white via-[#F8FBFD] to-white py-16 sm:py-20 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
+            <div className="max-w-2xl">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#079D8B]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#079D8B]" aria-hidden="true" />
+                Care &amp; Recruitment Guide
+              </p>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#092E69]">
+                Frequently Asked Questions
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Clear answers for families arranging home care and healthcare professionals applying to join our team.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <a
+                href="/request-care"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/request-care');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] shadow-xs hover:border-[#079D8B]/60 hover:bg-[#F2FBF9] transition-colors cursor-pointer"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-bold text-[#092E69] [&::-webkit-details-marker]:hidden">
-                  <span>{faq.question}</span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-[#079D8B] transition-transform duration-200 group-open:rotate-180" />
-                </summary>
-                <div className="border-t border-slate-100 px-5 pb-4 pt-3 text-sm leading-relaxed text-slate-600">
-                  {faq.answer}
-                </div>
-              </details>
-            ))}
+                <span>Request Care</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#079D8B]" />
+              </a>
+              <a
+                href="/careers"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/careers');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#06214D] transition-colors cursor-pointer"
+              >
+                <span>Careers Portal</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#F3DB16]" />
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+            {HOME_HEALTHCARE_FAQS.map((faq, index) => {
+              const num = String(index + 1).padStart(2, '0');
+              return (
+                <details
+                  key={faq.question}
+                  className="group rounded-2xl border border-slate-200/90 border-t-[3px] border-t-slate-200/90 bg-white shadow-[0_2px_10px_-4px_rgba(9,46,105,0.06)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-[#079D8B]/45 hover:border-t-[#079D8B]/70 hover:shadow-[0_14px_30px_-14px_rgba(9,46,105,0.16)] open:border-[#079D8B]/50 open:border-t-[#079D8B] open:shadow-[0_18px_36px_-16px_rgba(9,46,105,0.18)]"
+                >
+                  <summary className="flex cursor-pointer list-none items-start justify-between gap-4 p-5 sm:p-6 text-left [&::-webkit-details-marker]:hidden">
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF1FA] text-xs font-extrabold tabular-nums text-[#092E69] transition-colors duration-200 group-hover:bg-[#079D8B]/15 group-hover:text-[#057D6E] group-open:bg-[#079D8B] group-open:text-white">
+                        {num}
+                      </span>
+                      <span className="pt-1 text-sm sm:text-[15px] font-bold leading-snug text-[#092E69] group-open:text-[#06214D]">
+                        {faq.question}
+                      </span>
+                    </div>
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-[#F3F7FA] text-[#079D8B] transition-all duration-300 group-hover:border-[#079D8B]/45 group-hover:bg-[#F2FBF9] group-open:rotate-180 group-open:border-[#079D8B] group-open:bg-[#079D8B] group-open:text-white">
+                      <ChevronDown className="h-4 w-4" />
+                    </span>
+                  </summary>
+                  <div className="border-t border-slate-100 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                    <p className="border-l-2 border-[#079D8B]/50 pl-4 text-sm leading-relaxed text-slate-600">
+                      {faq.answer}
+                    </p>
+                  </div>
+                </details>
+              );
+            })}
           </div>
         </div>
       </section>

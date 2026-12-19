@@ -61,7 +61,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
   return (
     <div className="min-h-screen flex flex-col bg-white text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 xl:gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 xl:gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <a
             href="#home"
             onClick={(e) => {
@@ -70,12 +70,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
             }}
             className="whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#079D8B] rounded-lg"
           >
-            <BrandMark logoUrl={companySettings?.logo_url} companyName={companyName} compact />
+            <BrandMark logoUrl={companySettings?.logo_url} companyName={companyName} size="sm" />
           </a>
 
           <nav
             aria-label="Primary Navigation"
-            className="hidden xl:flex items-center gap-2 text-[13px] font-semibold text-slate-700"
+            className="hidden xl:flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-700"
           >
             {NAV_LINKS.map((item) => (
               <a
@@ -85,21 +85,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                   e.preventDefault();
                   handleLinkClick(item.path, item.hash);
                 }}
-                className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200/80 bg-[#F3F7FA] px-3 py-1.5 hover:border-[#079D8B]/50 hover:bg-[#EAF1FA] hover:text-[#092E69] transition-colors"
+                className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200/80 bg-[#F3F7FA] px-2.5 py-1.5 hover:border-[#079D8B]/50 hover:bg-[#EAF1FA] hover:text-[#092E69] transition-colors"
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <a
               href="/request-care"
               onClick={(e) => {
                 e.preventDefault();
                 handleLinkClick('/request-care');
               }}
-              className="hidden sm:inline-flex items-center justify-center rounded-lg bg-[#079D8B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Request Healthcare Services
             </a>

@@ -3,8 +3,13 @@ import {
   Briefcase,
   Building2,
   Check,
+  ExternalLink,
+  FileBadge2,
+  FileText,
   FileUp,
   Globe,
+  IdCard,
+  Loader2,
   Lock,
   MessageSquare,
   Send,
@@ -18,6 +23,10 @@ import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type { CompanySettings, MediaAsset, Patient, StaffProfile } from '../../../types/database';
 import { formatGhanaDateTime } from '../../../utils/healthcare';
+import {
+  getFilenameFromStoragePath,
+  parseRecruitmentDocuments,
+} from '../../../utils/recruitmentDocs';
 
 interface RecruitmentAppRow {
   id: string;
@@ -364,6 +373,25 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
   const { profile } = useAuth();
   const [rejectApp, setRejectApp] = useState<RecruitmentAppRow | null>(null);
   const [reason, setReason] = useState('');
+  const [signedLinks, setSignedLinks] = useState<Record<string, string>>({});
+  const [loadingLinkKey, setLoadingLinkKey] = useState<string | null>(null);
+
+  const prepareSignedLink = async (cacheKey: string, storagePath: string) => {
+    if (!supabase) {
+      onNotify('Supabase storage is not configured.', 'err');
+      return;
+    }
+    setLoadingLinkKey(cacheKey);
+    const { data, error } = await supabase.storage
+      .from('recruitment-documents')
+      .createSignedUrl(storagePath, 300);
+    setLoadingLinkKey(null);
+    if (error || !data?.signedUrl) {
+      onNotify(error?.message || 'Unable to generate document access link.', 'err');
+      return;
+    }
+    setSignedLinks((prev) => ({ ...prev, [cacheKey]: data.signedUrl }));
+  };
 
   const updateDecision = async (app: RecruitmentAppRow, status: 'verified' | 'accepted' | 'rejected', note?: string) => {
     if (!supabase) return;
@@ -405,7 +433,15 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
           />
         </AdminSurfaceCard>
       ) : (
-        applications.map((app) => (
+        applications.map((app) => {
+          const parsedDocs = parseRecruitmentDocuments(app.supporting_document_path);
+          const docItems: Array<{ key: string; label: string; path: string; Icon: React.ComponentType<{ className?: string }> }> = [];
+          if (parsedDocs.cv) docItems.push({ key: `${app.id}:cv`, label: 'CV (Word)', path: parsedDocs.cv, Icon: FileText });
+          if (parsedDocs.licence) docItems.push({ key: `${app.id}:licence`, label: 'Licence (PDF)', path: parsedDocs.licence, Icon: FileBadge2 });
+          if (parsedDocs.passport) docItems.push({ key: `${app.id}:passport`, label: 'Passport', path: parsedDocs.passport, Icon: IdCard });
+          if (parsedDocs.legacy) docItems.push({ key: `${app.id}:legacy`, label: 'Supporting Document', path: parsedDocs.legacy, Icon: FileText });
+
+          return (
           <article
             key={app.id}
             className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-3"
@@ -420,6 +456,44 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
               Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
             </p>
             <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
+            {docItems.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {docItems.map(({ key, label, path, Icon }) => {
+                  const signedUrl = signedLinks[key];
+                  const isBusy = loadingLinkKey === key;
+                  const fileName = getFilenameFromStoragePath(path);
+                  return signedUrl ? (
+                    <a
+                      key={key}
+                      href={signedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/50 bg-[#F2FBF9] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#EAF1FA] transition-colors"
+                    >
+                      <Icon className="h-3.5 w-3.5 text-[#079D8B]" />
+                      <span>Open {label}</span>
+                      <ExternalLink className="h-3 w-3 text-[#079D8B]" />
+                    </a>
+                  ) : (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void prepareSignedLink(key, path)}
+                      title={fileName}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-[#F3F7FA] px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#079D8B]/60 hover:bg-[#EAF1FA] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {isBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#079D8B]" />
+                      ) : (
+                        <Icon className="h-3.5 w-3.5 text-[#079D8B]" />
+                      )}
+                      <span>{label}: {fileName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {app.status !== 'accepted' && app.status !== 'rejected' && (
               <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
                 <button
@@ -441,7 +515,8 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
               </div>
             )}
           </article>
-        ))
+          );
+        })
       )}
 
       {rejectApp && (

@@ -4,11 +4,15 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
-  FileUp,
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import {
+  RecruitmentDocumentUploader,
+  createInitialUploadState,
+  type RecruitmentUploadStateMap,
+} from '../../components/RecruitmentDocumentUploader';
+import { serializeRecruitmentDocuments } from '../../utils/recruitmentDocs';
 import { CLINICAL_JOB_OPENINGS } from '../../utils/seo';
 
 interface RecruitmentPageProps {
@@ -26,36 +30,34 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
     experience_summary: '',
     additional_info: '',
   });
-  const [file, setFile] = useState<File | null>(null);
+  const [documents, setDocuments] = useState<RecruitmentUploadStateMap>(createInitialUploadState);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [appRef, setAppRef] = useState<string | null>(null);
 
+  const isUploadingAny =
+    documents.cv.status === 'uploading' ||
+    documents.licence.status === 'uploading' ||
+    documents.passport.status === 'uploading';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isUploadingAny) {
+      setError('Please wait for your documents to finish uploading before submitting.');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
-      let documentPath: string | undefined;
-      if (file) {
-        if (!supabase) {
-          setError('File storage requires Supabase configuration. Submit without file or configure Supabase first.');
-          setSubmitting(false);
-          return;
-        }
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const path = `applications/${Date.now()}_${safeName}`;
-        const { error: uploadErr } = await supabase.storage
-          .from('recruitment-documents')
-          .upload(path, file);
-        if (uploadErr) {
-          setError(`Document upload failed: ${uploadErr.message}`);
-          setSubmitting(false);
-          return;
-        }
-        documentPath = path;
-      }
+      const uploadedPaths = {
+        cv: documents.cv.storagePath,
+        licence: documents.licence.storagePath,
+        passport: documents.passport.storagePath,
+      };
+      const serializedPath = serializeRecruitmentDocuments(uploadedPaths);
 
       const res = await fetch('/api/public/recruitment', {
         method: 'POST',
@@ -63,7 +65,12 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
         body: JSON.stringify({
           ...form,
           years_experience: form.years_experience ? Number(form.years_experience) : null,
-          supporting_document_path: documentPath,
+          supporting_document_path: serializedPath,
+          documents: {
+            cv: uploadedPaths.cv || undefined,
+            licence: uploadedPaths.licence || undefined,
+            passport: uploadedPaths.passport || undefined,
+          },
         }),
       });
       const data = await res.json();
@@ -71,6 +78,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
         setError(data.error || 'Failed to submit application.');
       } else {
         setAppRef(data.application_reference);
+        setDocuments(createInitialUploadState());
       }
     } catch {
       setError('Network error submitting recruitment application.');
@@ -324,25 +332,11 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="rec-doc" className="block text-xs font-semibold text-[#092E69] mb-1.5">
-                    Supporting Document (CV / Licence PDF or Image)
-                  </label>
-                  <label
-                    htmlFor="rec-doc"
-                    className="flex min-h-[48px] items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-[#F3F7FA] px-4 py-3 text-sm text-slate-600 cursor-pointer hover:border-[#079D8B] transition-colors"
-                  >
-                    <FileUp className="h-5 w-5 text-[#079D8B] shrink-0" />
-                    <span className="truncate">{file ? file.name : 'Choose PDF, Word document, or image'}</span>
-                    <input
-                      id="rec-doc"
-                      type="file"
-                      accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
-                      onChange={(e) => setFile(e.target.files?.[0] || null)}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
+                <RecruitmentDocumentUploader
+                  value={documents}
+                  onChange={setDocuments}
+                  disabled={submitting}
+                />
 
                 <div>
                   <label htmlFor="rec-info" className="block text-xs font-semibold text-[#092E69] mb-1.5">
@@ -360,10 +354,14 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || isUploadingAny}
                   className="w-full sm:w-auto min-h-[44px] rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  {submitting ? 'Submitting Application...' : 'Submit Recruitment Application'}
+                  {isUploadingAny
+                    ? 'Uploading Documents...'
+                    : submitting
+                      ? 'Submitting Application...'
+                      : 'Submit Recruitment Application'}
                 </button>
               </form>
             )}

@@ -13,6 +13,11 @@ import {
 } from './complianceService.js';
 import { generateReferenceCode } from '../utils/healthcare.js';
 import {
+  isSafeRecruitmentStoragePath,
+  parseRecruitmentDocuments,
+  serializeRecruitmentDocuments,
+} from '../utils/recruitmentDocs.js';
+import {
   buildRobotsTxt,
   buildSitemapXml,
   resolveBaseUrl,
@@ -562,7 +567,12 @@ export function createApiApp(): Express {
       qualifications?: string;
       years_experience?: number | null;
       experience_summary?: string;
-      supporting_document_path?: string;
+      supporting_document_path?: string | null;
+      documents?: {
+        cv?: string | null;
+        licence?: string | null;
+        passport?: string | null;
+      };
       additional_info?: string;
     };
 
@@ -576,6 +586,35 @@ export function createApiApp(): Express {
       return res.status(400).json({ error: 'All required application fields must be completed.' });
     }
 
+    let safeDocumentPath: string | null = null;
+    if (body.documents && typeof body.documents === 'object') {
+      const { cv, licence, passport } = body.documents;
+      const cvVal = typeof cv === 'string' && cv.trim() ? cv.trim() : null;
+      const licenceVal = typeof licence === 'string' && licence.trim() ? licence.trim() : null;
+      const passportVal = typeof passport === 'string' && passport.trim() ? passport.trim() : null;
+      if (
+        (cvVal !== null && !isSafeRecruitmentStoragePath(cvVal)) ||
+        (licenceVal !== null && !isSafeRecruitmentStoragePath(licenceVal)) ||
+        (passportVal !== null && !isSafeRecruitmentStoragePath(passportVal))
+      ) {
+        return res.status(400).json({ error: 'Invalid supporting document path.' });
+      }
+      safeDocumentPath = serializeRecruitmentDocuments({
+        cv: cvVal,
+        licence: licenceVal,
+        passport: passportVal,
+      });
+    } else if (body.supporting_document_path) {
+      const parsedDocs = parseRecruitmentDocuments(body.supporting_document_path);
+      if (parsedDocs.legacy) {
+        safeDocumentPath = parsedDocs.legacy;
+      } else if (parsedDocs.cv || parsedDocs.licence || parsedDocs.passport) {
+        safeDocumentPath = serializeRecruitmentDocuments(parsedDocs);
+      } else {
+        return res.status(400).json({ error: 'Invalid supporting document path.' });
+      }
+    }
+
     const appRef = generateReferenceCode('EMC-REC');
     const rowPayload = {
       application_reference: appRef,
@@ -586,7 +625,7 @@ export function createApiApp(): Express {
       qualifications: body.qualifications.trim(),
       years_experience: body.years_experience ?? null,
       experience_summary: body.experience_summary.trim(),
-      supporting_document_path: body.supporting_document_path || null,
+      supporting_document_path: safeDocumentPath,
       additional_info: body.additional_info?.trim() || null,
       status: 'submitted' as const,
     };

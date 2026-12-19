@@ -58,21 +58,23 @@ export const RECRUITMENT_DOC_SPECS: Record<RecruitmentDocSlot, RecruitmentDocSpe
   cv: {
     slot: 'cv',
     buttonLabel: 'Choose CV file',
-    shortTitle: 'CV (Word)',
-    formatHint: 'Word (.doc, .docx)',
+    shortTitle: 'CV (Word / PDF)',
+    formatHint: 'DOC, DOCX, or PDF',
     accept:
-      '.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    allowedExtensions: ['.doc', '.docx'],
+      '.doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf',
+    allowedExtensions: ['.doc', '.docx', '.pdf'],
     allowedMimeTypes: [
       'application/msword',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/pdf',
     ],
     extensionMimeMap: {
       '.doc': 'application/msword',
       '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.pdf': 'application/pdf',
     },
     maxBytes: RECRUITMENT_MAX_FILE_BYTES,
-    invalidTypeMessage: 'Please upload your CV as a Word document (.doc or .docx).',
+    invalidTypeMessage: 'Please upload your CV as a Word document (.doc, .docx) or PDF (.pdf).',
   },
   licence: {
     slot: 'licence',

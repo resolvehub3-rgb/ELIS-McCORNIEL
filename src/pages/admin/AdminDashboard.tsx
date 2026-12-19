@@ -56,6 +56,10 @@ import {
   formatCurrencyGHS,
   formatGhanaDate,
 } from '../../utils/healthcare';
+import {
+  extractServiceRequestTerms,
+  formatTermsInlineSummary,
+} from '../../utils/serviceRequestTerms';
 import { PatientsModule, ServiceRequestsModule } from './modules/PatientsAndRequestsModule';
 import {
   ConfirmAssignModal,
@@ -600,6 +604,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <p className="mt-0.5 text-[11px] font-mono text-slate-500 tabular-nums truncate">
                             {r.request_reference} · {formatGhanaDate(r.created_at)}
                           </p>
+                          {(() => {
+                            const termsSummary = formatTermsInlineSummary(
+                              extractServiceRequestTerms(r)
+                            );
+                            return termsSummary ? (
+                              <p className="mt-0.5 text-[11px] font-medium text-[#079D8B] truncate">
+                                {termsSummary}
+                              </p>
+                            ) : null;
+                          })()}
                         </div>
                         <span className="text-xs font-semibold text-[#05695D] capitalize shrink-0">
                           {r.status.replace('_', ' ')}
@@ -1176,11 +1190,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   exportReportToPdf({
                     title: 'Service Requests Report',
                     filename: 'ELIS_Service_Requests',
-                    headers: ['Reference', 'Patient', 'Service', 'Status'],
+                    headers: ['Reference', 'Patient', 'Service', 'Terms & Conditions', 'Status'],
                     rows: requests.map((r) => [
                       r.request_reference,
                       r.patient_name,
                       r.general_service_required,
+                      formatTermsInlineSummary(extractServiceRequestTerms(r)) || '—',
                       r.status,
                     ]),
                   }),
@@ -1188,12 +1203,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   exportTableToExcel(
                     'ELIS_Service_Requests',
                     'Requests',
-                    requests.map((r) => ({
-                      Reference: r.request_reference,
-                      Patient: r.patient_name,
-                      Service: r.general_service_required,
-                      Status: r.status,
-                    }))
+                    requests.map((r) => {
+                      const t = extractServiceRequestTerms(r);
+                      return {
+                        Reference: r.request_reference,
+                        Patient: r.patient_name,
+                        Service: r.general_service_required,
+                        'A. Shift Required': t?.shift_required_label || '',
+                        'B. Working Days': t
+                          ? `${t.working_days_label}${t.hospital_care_shift_label ? ` — ${t.hospital_care_shift_label}` : ''}`
+                          : '',
+                        'C. Preferred Gender': t?.preferred_gender_label || '',
+                        'D. Feeding Arrangement': t?.feeding_arrangement_label || '',
+                        'Feeding Cash Allowance (GHS/day)':
+                          t?.feeding_cash_allowance_ghs ?? '',
+                        Status: r.status,
+                      };
+                    })
                   ),
               },
             ].map((rep) => (

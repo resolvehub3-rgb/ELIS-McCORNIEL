@@ -723,7 +723,7 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
           const isVerified = verification?.status === 'verified';
 
           const docItems: Array<{ key: string; label: string; path: string; Icon: React.ComponentType<{ className?: string }> }> = [];
-          if (parsedDocs.cv) docItems.push({ key: `${app.id}:cv`, label: 'CV (Word)', path: parsedDocs.cv, Icon: FileText });
+          if (parsedDocs.cv) docItems.push({ key: `${app.id}:cv`, label: 'CV (Word / PDF)', path: parsedDocs.cv, Icon: FileText });
           if (parsedDocs.licence) docItems.push({ key: `${app.id}:licence`, label: 'Licence (PDF)', path: parsedDocs.licence, Icon: FileBadge2 });
           if (parsedDocs.passport) docItems.push({ key: `${app.id}:passport`, label: 'Passport', path: parsedDocs.passport, Icon: IdCard });
           if (parsedDocs.legacy) docItems.push({ key: `${app.id}:legacy`, label: 'Supporting Document', path: parsedDocs.legacy, Icon: FileText });

@@ -5,6 +5,12 @@ import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type { Patient, ServiceRequest } from '../../../types/database';
 import { formatGhanaDate, formatGhanaDateTime, generateReferenceCode } from '../../../utils/healthcare';
+import {
+  buildTermsPlainTextBlock,
+  extractServiceRequestTerms,
+  mapTermsToArrangementType,
+  stripEmbeddedTermsFromNotes,
+} from '../../../utils/serviceRequestTerms';
 
 interface PatientsModuleProps {
   patients: Patient[];
@@ -482,6 +488,13 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
       patientId = pt.id;
     }
 
+    const extractedTerms = extractServiceRequestTerms(req);
+    const arrangementType = mapTermsToArrangementType(extractedTerms);
+    const cleanNotes = stripEmbeddedTermsFromNotes(req.additional_notes);
+    const arrangementNotes = extractedTerms
+      ? [buildTermsPlainTextBlock(extractedTerms), cleanNotes].filter(Boolean).join('\n\n')
+      : cleanNotes || null;
+
     const arrCode = generateReferenceCode('EMC-CAR');
     const { data: arr, error: arrErr } = await supabase
       .from('care_arrangements')
@@ -489,12 +502,13 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
         arrangement_code: arrCode,
         patient_id: patientId,
         service_request_id: req.id,
-        arrangement_type: 'recurring_nursing',
+        arrangement_type: arrangementType,
         title: `${req.general_service_required} — ${req.patient_name}`,
         care_location: req.patient_location,
         start_date: req.preferred_date || new Date().toISOString().slice(0, 10),
         is_ongoing: true,
         status: 'active',
+        notes: arrangementNotes,
         confirmed_by: profile?.id || null,
         confirmed_at: new Date().toISOString(),
       })
@@ -547,7 +561,10 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
           />
         </AdminSurfaceCard>
       ) : (
-        requests.map((req) => (
+        requests.map((req) => {
+          const terms = extractServiceRequestTerms(req);
+          const cleanAdditionalNotes = stripEmbeddedTermsFromNotes(req.additional_notes);
+          return (
           <article
             key={req.id}
             className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-[0_1px_3px_rgba(9,46,105,0.04)] space-y-4 transition-shadow hover:shadow-[0_10px_24px_-14px_rgba(9,46,105,0.16)]"
@@ -584,8 +601,71 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                 </p>
               </div>
             </div>
+
+            {terms ? (
+              <div className="overflow-hidden rounded-xl border border-[#079D8B]/25 bg-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#079D8B]/15 bg-[#092E69]/5 px-3.5 py-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#092E69]">
+                    Terms &amp; Conditions Preferences
+                  </p>
+                  {terms.feeding_cash_allowance_ghs !== null && (
+                    <span className="text-[11px] font-bold text-[#079D8B] tabular-nums">
+                      Feeding Allowance: GH₵{terms.feeding_cash_allowance_ghs.toFixed(2)} / day
+                    </span>
+                  )}
+                </div>
+                <dl className="grid gap-3 p-3.5 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">A. Shift Required</dt>
+                    <dd className="mt-0.5 font-semibold text-[#092E69] leading-snug">
+                      {terms.shift_required_label}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">B. Working Days</dt>
+                    <dd className="mt-0.5 font-semibold text-[#092E69] leading-snug">
+                      {terms.working_days_label}
+                      {terms.hospital_care_shift_label
+                        ? ` — ${terms.hospital_care_shift_label}`
+                        : ''}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      C. Preferred Gender of Care Providers
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-[#092E69]">
+                      {terms.preferred_gender_label}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      D. Feeding Arrangement (
+                      {terms.feeding_arrangement_group === 'live_in_24h'
+                        ? 'Live-in 24hours shift'
+                        : 'Live-out 12hours shift'}
+                      )
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-[#092E69] leading-snug">
+                      {terms.feeding_arrangement_label}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[11px] text-slate-500">
+                No structured Terms &amp; Conditions recorded on this earlier request.
+              </p>
+            )}
+
             {req.general_care_requirements && (
               <p className="text-xs leading-relaxed text-slate-700">{req.general_care_requirements}</p>
+            )}
+            {cleanAdditionalNotes && (
+              <p className="text-xs leading-relaxed text-slate-600">
+                <span className="font-semibold text-[#092E69]">Additional Notes:</span>{' '}
+                {cleanAdditionalNotes}
+              </p>
             )}
             {req.rejection_reason && (
               <p className="text-xs text-red-700 bg-red-50 rounded-lg p-3">
@@ -622,7 +702,8 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
               )}
             </div>
           </article>
-        ))
+          );
+        })
       )}
 
       {rejectTarget && (

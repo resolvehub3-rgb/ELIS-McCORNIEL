@@ -164,7 +164,7 @@ export async function generateVerifiedDocumentsPdf(
       input.verificationFormPath || input.verificationFormName ? 'Reviewed & Verified' : 'Pending',
     ],
     [
-      'Curriculum Vitae (Word)',
+      'Curriculum Vitae (Word / PDF)',
       input.submittedDocuments.cvPath
         ? getFilenameFromStoragePath(input.submittedDocuments.cvPath)
         : 'Not submitted',

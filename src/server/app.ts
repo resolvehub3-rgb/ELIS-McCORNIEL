@@ -28,6 +28,11 @@ import {
   buildSitemapXml,
   resolveBaseUrl,
 } from '../utils/seo.js';
+import {
+  embedTermsInNotesFallback,
+  formatTermsInlineSummary,
+  validateServiceRequestTerms,
+} from '../utils/serviceRequestTerms.js';
 import type { CompanySettings, ServiceDefinition } from '../types/database.js';
 
 dotenv.config();
@@ -416,6 +421,7 @@ export function createApiApp(): Express {
       preferred_time?: string;
       general_care_requirements?: string;
       additional_notes?: string;
+      terms_and_conditions?: unknown;
       privacy_consent_accepted?: boolean;
     };
 
@@ -432,7 +438,17 @@ export function createApiApp(): Express {
       });
     }
 
+    const termsValidation = validateServiceRequestTerms(body.terms_and_conditions);
+    if (!termsValidation.ok) {
+      return res.status(400).json({
+        error: termsValidation.error,
+      });
+    }
+    const validatedTerms = termsValidation.record;
+    const termsSummary = formatTermsInlineSummary(validatedTerms);
+
     const requestReference = generateReferenceCode('EMC-REQ');
+    const cleanUserNotes = body.additional_notes?.trim() || null;
     const rowPayload = {
       request_reference: requestReference,
       requester_name: body.requester_name.trim(),
@@ -444,24 +460,63 @@ export function createApiApp(): Express {
       preferred_date: body.preferred_date || null,
       preferred_time: body.preferred_time?.trim() || null,
       general_care_requirements: body.general_care_requirements?.trim() || null,
-      additional_notes: body.additional_notes?.trim() || null,
+      additional_notes: cleanUserNotes,
+      terms_and_conditions: validatedTerms,
+      privacy_consent_accepted: true,
+      status: 'pending' as const,
+    };
+
+    const isMissingTermsColumnError = (err: { code?: string; message?: string } | null | undefined) => {
+      if (!err) return false;
+      return (
+        err.code === '42703' ||
+        err.code === 'PGRST204' ||
+        (typeof err.message === 'string' && err.message.includes('terms_and_conditions'))
+      );
+    };
+
+    const fallbackPayload = {
+      request_reference: rowPayload.request_reference,
+      requester_name: rowPayload.requester_name,
+      requester_phone: rowPayload.requester_phone,
+      requester_email: rowPayload.requester_email,
+      patient_name: rowPayload.patient_name,
+      general_service_required: rowPayload.general_service_required,
+      patient_location: rowPayload.patient_location,
+      preferred_date: rowPayload.preferred_date,
+      preferred_time: rowPayload.preferred_time,
+      general_care_requirements: rowPayload.general_care_requirements,
+      additional_notes: embedTermsInNotesFallback(cleanUserNotes, validatedTerms),
       privacy_consent_accepted: true,
       status: 'pending' as const,
     };
 
     let insertedRecord: Record<string, unknown> | null = null;
     if (supabaseAdmin) {
-      const { data, error } = await supabaseAdmin
+      let { data, error } = await supabaseAdmin
         .from('service_requests')
         .insert(rowPayload)
         .select()
         .single();
+      if (error && isMissingTermsColumnError(error)) {
+        const retry = await supabaseAdmin
+          .from('service_requests')
+          .insert(fallbackPayload)
+          .select()
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) {
         return res.status(500).json({ error: error.message });
       }
       insertedRecord = data as Record<string, unknown>;
     } else {
-      const { error } = await supabase.from('service_requests').insert(rowPayload);
+      let { error } = await supabase.from('service_requests').insert(rowPayload);
+      if (error && isMissingTermsColumnError(error)) {
+        const retry = await supabase.from('service_requests').insert(fallbackPayload);
+        error = retry.error;
+      }
       if (error) {
         return res.status(500).json({ error: error.message });
       }
@@ -473,7 +528,7 @@ export function createApiApp(): Express {
         event_name: 'new_service_request',
         category: 'Service Requests',
         title: `New Service Request (${requestReference})`,
-        message: `${body.requester_name.trim()} requested ${body.general_service_required.trim()} in ${body.patient_location.trim()}.`,
+        message: `${body.requester_name.trim()} requested ${body.general_service_required.trim()} in ${body.patient_location.trim()}.${termsSummary ? ` Terms: ${termsSummary}.` : ''}`,
         deep_link: '/admin/requests',
       });
 
@@ -488,7 +543,11 @@ export function createApiApp(): Express {
       });
     }
 
-    return res.status(201).json({ request_reference: requestReference, record: insertedRecord });
+    return res.status(201).json({
+      request_reference: requestReference,
+      terms_and_conditions: validatedTerms,
+      record: insertedRecord,
+    });
   });
 
   // Public Contact Enquiry submission

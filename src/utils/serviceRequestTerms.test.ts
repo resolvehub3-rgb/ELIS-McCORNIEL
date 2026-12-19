@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildTermsPlainTextBlock,
+  embedTermsInNotesFallback,
+  extractServiceRequestTerms,
+  formatTermsInlineSummary,
+  getMissingTermsSections,
+  mapTermsToArrangementType,
+  stripEmbeddedTermsFromNotes,
+  validateServiceRequestTerms,
+} from './serviceRequestTerms';
+
+test('validateServiceRequestTerms accepts complete live-in 24-hour selection', () => {
+  const result = validateServiceRequestTerms({
+    shift_required: 'live_in_24h',
+    working_days: 'monthly',
+    hospital_care_shift: '',
+    preferred_gender: 'female',
+    feeding_arrangement: 'live_in_cash_60',
+  });
+
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.record.shift_required, 'live_in_24h');
+    assert.equal(result.record.working_days, 'monthly');
+    assert.equal(result.record.hospital_care_shift, null);
+    assert.equal(result.record.preferred_gender, 'female');
+    assert.equal(result.record.feeding_cash_allowance_ghs, 60);
+    assert.match(result.record.feeding_arrangement_label, /GH₵60\.00/);
+  }
+});
+
+test('validateServiceRequestTerms accepts live-out 12-hour hospital care with Both sub-option', () => {
+  const result = validateServiceRequestTerms({
+    shift_required: 'live_out_12h',
+    working_days: 'hospital_care',
+    hospital_care_shift: 'both',
+    preferred_gender: 'both',
+    feeding_arrangement: 'live_out_cash_30',
+  });
+
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.record.hospital_care_shift, 'both');
+    assert.equal(result.record.hospital_care_shift_label, 'Both');
+    assert.equal(result.record.feeding_cash_allowance_ghs, 30);
+    assert.equal(mapTermsToArrangementType(result.record), 'combined_day_night');
+  }
+});
+
+test('validateServiceRequestTerms rejects hospital care without Day/night or Both sub-option', () => {
+  const result = validateServiceRequestTerms({
+    shift_required: 'live_out_12h',
+    working_days: 'hospital_care',
+    hospital_care_shift: '',
+    preferred_gender: 'male',
+    feeding_arrangement: 'live_out_one_hot_meal',
+  });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.match(result.error, /Day\/night or Both/i);
+  }
+});
+
+test('validateServiceRequestTerms rejects mismatched feeding group for shift type', () => {
+  const liveInWithLiveOutFood = validateServiceRequestTerms({
+    shift_required: 'live_in_24h',
+    working_days: 'weekday',
+    hospital_care_shift: '',
+    preferred_gender: 'female',
+    feeding_arrangement: 'live_out_cash_30',
+  });
+  assert.equal(liveInWithLiveOutFood.ok, false);
+
+  const liveOutWithLiveInFood = validateServiceRequestTerms({
+    shift_required: 'live_out_12h',
+    working_days: 'weekend',
+    hospital_care_shift: '',
+    preferred_gender: 'male',
+    feeding_arrangement: 'live_in_cash_60',
+  });
+  assert.equal(liveOutWithLiveInFood.ok, false);
+});
+
+test('getMissingTermsSections accurately reports remaining sections', () => {
+  assert.deepEqual(getMissingTermsSections({}), [
+    'A. Shift Required',
+    'B. Working Days',
+    'C. Preferred Gender of Care Providers',
+    'D. Nurse/Caregiver Feeding Arrangement',
+  ]);
+
+  assert.deepEqual(
+    getMissingTermsSections({
+      shift_required: 'live_in_24h',
+      working_days: 'hospital_care',
+      hospital_care_shift: '',
+      preferred_gender: 'both',
+      feeding_arrangement: 'live_in_two_hot_meals',
+    }),
+    ['B. Hospital Care Shift (Day/night or Both)']
+  );
+
+  assert.deepEqual(
+    getMissingTermsSections({
+      shift_required: 'live_in_24h',
+      working_days: 'monthly',
+      hospital_care_shift: '',
+      preferred_gender: 'both',
+      feeding_arrangement: 'live_in_two_hot_meals',
+    }),
+    []
+  );
+});
+
+test('fallback embedding in additional_notes round-trips cleanly and strips from display notes', () => {
+  const validated = validateServiceRequestTerms({
+    shift_required: 'live_out_12h',
+    working_days: 'weekday',
+    hospital_care_shift: '',
+    preferred_gender: 'female',
+    feeding_arrangement: 'live_out_food_items',
+  });
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+
+  const combined = embedTermsInNotesFallback('Prefer morning arrival by 7am.', validated.record);
+  assert.equal(stripEmbeddedTermsFromNotes(combined), 'Prefer morning arrival by 7am.');
+
+  const extracted = extractServiceRequestTerms({ additional_notes: combined });
+  assert.deepEqual(extracted, validated.record);
+
+  const summary = formatTermsInlineSummary(extracted);
+  assert.match(summary, /12-hours live-out/);
+  assert.match(summary, /Weekday/);
+  assert.match(summary, /Female/);
+
+  const textBlock = buildTermsPlainTextBlock(validated.record);
+  assert.match(textBlock, /TERMS & CONDITIONS/);
+  assert.match(textBlock, /A\. Shift Required:/);
+  assert.match(textBlock, /B\. Working Days:/);
+  assert.match(textBlock, /C\. Preferred Gender:/);
+  assert.match(textBlock, /D\. Feeding Arrangement/);
+});
+
+test('extractServiceRequestTerms prefers terms_and_conditions column over fallback notes', () => {
+  const primary = validateServiceRequestTerms({
+    shift_required: 'live_in_24h',
+    working_days: 'weekend',
+    hospital_care_shift: '',
+    preferred_gender: 'male',
+    feeding_arrangement: 'live_in_cash_60',
+  });
+  const fallback = validateServiceRequestTerms({
+    shift_required: 'live_out_12h',
+    working_days: 'monthly',
+    hospital_care_shift: '',
+    preferred_gender: 'female',
+    feeding_arrangement: 'live_out_cash_30',
+  });
+  assert.equal(primary.ok && fallback.ok, true);
+  if (!primary.ok || !fallback.ok) return;
+
+  const extracted = extractServiceRequestTerms({
+    terms_and_conditions: primary.record,
+    additional_notes: embedTermsInNotesFallback('Note', fallback.record),
+  });
+  assert.deepEqual(extracted, primary.record);
+});

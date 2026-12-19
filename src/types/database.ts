@@ -1,3 +1,5 @@
+import type { ServiceRequestTermsRecord } from '../utils/serviceRequestTerms';
+
 export type UserRole =
   | 'super_admin'
   | 'admin'
@@ -120,6 +122,7 @@ export interface ServiceRequest {
   preferred_time: string | null;
   general_care_requirements: string | null;
   additional_notes: string | null;
+  terms_and_conditions?: ServiceRequestTermsRecord | null;
   privacy_consent_accepted: boolean;
   status: 'pending' | 'info_requested' | 'accepted' | 'confirmed' | 'rejected' | 'converted';
   rejection_reason: string | null;

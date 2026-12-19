@@ -18,7 +18,7 @@ import {
   validateVerificationFormFile,
 } from './recruitmentDocs';
 
-test('validateRecruitmentFile enforces Word documents for CV slot', () => {
+test('validateRecruitmentFile enforces Word or PDF documents for CV slot', () => {
   const docx = validateRecruitmentFile('cv', {
     name: 'Ama_Mensah_CV.docx',
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -42,12 +42,32 @@ test('validateRecruitmentFile enforces Word documents for CV slot', () => {
     assert.equal(docNoMime.contentType, 'application/msword');
   }
 
-  const pdfRejected = validateRecruitmentFile('cv', {
+  const pdfAccepted = validateRecruitmentFile('cv', {
     name: 'CV.pdf',
     type: 'application/pdf',
     size: 12_000,
   });
-  assert.equal(pdfRejected.ok, false);
+  assert.equal(pdfAccepted.ok, true);
+  if (pdfAccepted.ok) {
+    assert.equal(pdfAccepted.contentType, 'application/pdf');
+  }
+
+  const pdfNoMimeAccepted = validateRecruitmentFile('cv', {
+    name: 'Resume.PDF',
+    type: '',
+    size: 24_000,
+  });
+  assert.equal(pdfNoMimeAccepted.ok, true);
+  if (pdfNoMimeAccepted.ok) {
+    assert.equal(pdfNoMimeAccepted.contentType, 'application/pdf');
+  }
+
+  const imageRejected = validateRecruitmentFile('cv', {
+    name: 'cv_photo.png',
+    type: 'image/png',
+    size: 12_000,
+  });
+  assert.equal(imageRejected.ok, false);
 
   const mimeSpoofRejected = validateRecruitmentFile('cv', {
     name: 'fake.docx',

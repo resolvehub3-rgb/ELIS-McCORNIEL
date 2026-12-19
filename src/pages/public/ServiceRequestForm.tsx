@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import { CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
+import { ServiceRequestTermsSection } from '../../components/ServiceRequestTermsSection';
+import {
+  EMPTY_SERVICE_REQUEST_TERMS,
+  validateServiceRequestTerms,
+  type ServiceRequestTermsRecord,
+  type ServiceRequestTermsSelection,
+} from '../../utils/serviceRequestTerms';
 
 interface ServiceRequestFormProps {
   onSuccess?: (reference: string) => void;
@@ -31,13 +38,21 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
     privacy_consent_accepted: false,
   });
 
+  const [terms, setTerms] = useState<ServiceRequestTermsSelection>(EMPTY_SERVICE_REQUEST_TERMS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submittedTerms, setSubmittedTerms] = useState<ServiceRequestTermsRecord | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const termsValidation = validateServiceRequestTerms(terms);
+    if (!termsValidation.ok) {
+      setError(termsValidation.error);
+      return;
+    }
 
     if (!form.privacy_consent_accepted) {
       setError('Please confirm that you agree to our privacy notice before submitting.');
@@ -49,13 +64,17 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
       const res = await fetch('/api/public/service-request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          terms_and_conditions: termsValidation.record,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Unable to submit request. Please review your entries.');
       } else {
         setSubmittedRef(data.request_reference);
+        setSubmittedTerms(termsValidation.record);
         onSuccess?.(data.request_reference);
       }
     } catch {
@@ -78,6 +97,32 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             <p className="inline-block rounded-md bg-white border border-slate-200 px-3 py-1.5 font-mono text-sm font-bold text-[#092E69] tabular-nums">
               {submittedRef}
             </p>
+            {submittedTerms && (
+              <div className="mt-2 rounded-lg border border-slate-200 bg-white p-3.5 text-xs text-slate-700 space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#092E69]">
+                  Recorded Terms &amp; Conditions
+                </p>
+                <p>
+                  <strong className="text-[#092E69]">A. Shift:</strong>{' '}
+                  {submittedTerms.shift_required_label}
+                </p>
+                <p>
+                  <strong className="text-[#092E69]">B. Working Days:</strong>{' '}
+                  {submittedTerms.working_days_label}
+                  {submittedTerms.hospital_care_shift_label
+                    ? ` — ${submittedTerms.hospital_care_shift_label}`
+                    : ''}
+                </p>
+                <p>
+                  <strong className="text-[#092E69]">C. Preferred Gender:</strong>{' '}
+                  {submittedTerms.preferred_gender_label}
+                </p>
+                <p>
+                  <strong className="text-[#092E69]">D. Feeding Arrangement:</strong>{' '}
+                  {submittedTerms.feeding_arrangement_label}
+                </p>
+              </div>
+            )}
             <p className="text-xs leading-relaxed text-slate-600">
               Please wait for admin approval. Once our management team approves your request, you
               will receive an SMS containing a verification link requiring fingerprint confirmation
@@ -88,6 +133,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
               type="button"
               onClick={() => {
                 setSubmittedRef(null);
+                setSubmittedTerms(null);
+                setTerms(EMPTY_SERVICE_REQUEST_TERMS);
                 setForm({
                   requester_name: '',
                   requester_phone: '',
@@ -271,6 +318,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
           className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
         />
       </div>
+
+      <ServiceRequestTermsSection value={terms} onChange={setTerms} />
 
       <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
         <div className="flex items-start gap-2.5 text-xs text-slate-600">

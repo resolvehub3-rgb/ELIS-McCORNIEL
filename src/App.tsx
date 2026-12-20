@@ -16,6 +16,9 @@ const PortalLoginPage = lazy(() =>
 const StaffActivationPage = lazy(() =>
   import('./pages/auth/StaffActivationPage').then((m) => ({ default: m.StaffActivationPage }))
 );
+const FamilyActivationPage = lazy(() =>
+  import('./pages/auth/FamilyActivationPage').then((m) => ({ default: m.FamilyActivationPage }))
+);
 const AdminDashboard = lazy(() =>
   import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
@@ -181,7 +184,10 @@ const AppRouter: React.FC = () => {
       <>
         {seoManager}
         <Suspense fallback={<PortalLoadingFallback />}>
-          <FamilyPortal onNavigateHome={() => navigate('/')} />
+          <FamilyPortal
+            companySettings={companySettings}
+            onNavigateHome={() => navigate('/')}
+          />
         </Suspense>
         {whatsappFloat}
       </>
@@ -229,6 +235,18 @@ const AppRouter: React.FC = () => {
         {seoManager}
         <Suspense fallback={<PortalLoadingFallback />}>
           <StaffActivationPage onNavigate={navigate} />
+        </Suspense>
+        {whatsappFloat}
+      </>
+    );
+  }
+
+  if (path === '/family-activate') {
+    return (
+      <>
+        {seoManager}
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <FamilyActivationPage onNavigate={navigate} />
         </Suspense>
         {whatsappFloat}
       </>

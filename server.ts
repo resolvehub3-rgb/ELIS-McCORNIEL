@@ -27,6 +27,7 @@ async function startServer() {
     '/portal',
     '/portal/login',
     '/activate',
+    '/family-activate',
     '/verify-documents',
     '/admin',
     '/admin/*',

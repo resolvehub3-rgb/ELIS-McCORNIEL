@@ -444,6 +444,7 @@ export function buildSeoMetadata(params: {
     pathname === '/portal' ||
     pathname === '/portal/login' ||
     pathname === '/activate' ||
+    pathname === '/family-activate' ||
     pathname === '/verify-documents';
 
   if (isPrivatePortal) {
@@ -455,9 +456,11 @@ export function buildSeoMetadata(params: {
           ? 'Practitioner Care Portal | ELIS-McCORNIEL'
           : pathname === '/activate'
             ? 'Practitioner Activation | ELIS-McCORNIEL'
-            : pathname === '/verify-documents'
-              ? 'Document & Fingerprint Verification | ELIS-McCORNIEL'
-              : 'Staff & Family Portal Sign In | ELIS-McCORNIEL';
+            : pathname === '/family-activate'
+              ? 'Family Portal Setup | ELIS-McCORNIEL'
+              : pathname === '/verify-documents'
+                ? 'Document & Fingerprint Verification | ELIS-McCORNIEL'
+                : 'Staff & Family Portal Sign In | ELIS-McCORNIEL';
     const description =
       'Authorised access portal for ELIS-McCORNIEL CONSULT LTD clinical administration, practitioners, and verified family representatives.';
     const canonicalUrl = `${baseUrl}${pathname}`;
@@ -575,6 +578,7 @@ export function buildRobotsTxt(baseUrl: string): string {
     'Disallow: /professional',
     'Disallow: /portal',
     'Disallow: /activate',
+    'Disallow: /family-activate',
     'Disallow: /api/',
     '',
     `Sitemap: ${cleanBase}/sitemap.xml`,

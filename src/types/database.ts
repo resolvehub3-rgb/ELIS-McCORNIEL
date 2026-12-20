@@ -289,3 +289,26 @@ export interface SystemStatus {
   sasusyncMode: 'sandbox' | 'production';
   timezone: string;
 }
+
+export interface ClientAgreementRecord {
+  id: string;
+  agreement_reference: string;
+  service_request_id: string | null;
+  patient_id: string;
+  family_account_id: string | null;
+  status: 'pending_signature' | 'verified_signed';
+  agreement_data: Record<string, unknown>;
+  finger_label: string | null;
+  fingerprint_data_url: string | null;
+  fingerprint_digest: string | null;
+  fingerprint_metrics: Record<string, unknown> | null;
+  signed_by_name: string | null;
+  signed_at: string | null;
+  whatsapp_report_sent_at: string | null;
+  owner_sms_dispatched_at: string | null;
+  created_at: string;
+  updated_at: string;
+  patients?: { full_name: string; patient_code: string };
+  service_requests?: { request_reference: string; general_service_required: string; requester_phone: string };
+}
+

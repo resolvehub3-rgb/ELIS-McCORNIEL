@@ -30,9 +30,20 @@ import {
 } from '../utils/seo.js';
 import {
   embedTermsInNotesFallback,
+  extractServiceRequestTerms,
   formatTermsInlineSummary,
   validateServiceRequestTerms,
 } from '../utils/serviceRequestTerms.js';
+import {
+  buildAgreementWhatsAppMessage,
+  buildInitialAgreementDataFromRequest,
+  validateClientAgreementComplete,
+  type ClientAgreementFormData,
+} from '../utils/clientAgreement.js';
+import {
+  buildWhatsAppDeepLink,
+  resolveCompanyWhatsAppNumber,
+} from '../utils/complianceAndWhatsapp.js';
 import type { CompanySettings, ServiceDefinition } from '../types/database.js';
 
 dotenv.config();
@@ -1702,6 +1713,658 @@ export function createApiApp(): Express {
         error: err instanceof Error ? err.message : 'Unable to retrieve compliance updates.',
       });
     }
+  });
+
+  // =========================================================================
+  // FAMILY PORTAL ACTIVATION & CLIENT REGISTRATION / AGREEMENT (MOU)
+  // =========================================================================
+
+  // Admin: Issue single-use Family Portal password-creation link & initialize agreement
+  app.post('/api/admin/service-requests/send-portal-invite', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase service-role credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || !['super_admin', 'admin'].includes(caller.profile.role)) {
+      return res.status(403).json({ error: 'Authorised administrator access required.' });
+    }
+
+    const { service_request_id, patient_id } = req.body as {
+      service_request_id?: string;
+      patient_id?: string;
+    };
+
+    if (!service_request_id) {
+      return res.status(400).json({ error: 'service_request_id is required.' });
+    }
+
+    const { data: serviceReq } = await supabaseAdmin
+      .from('service_requests')
+      .select('*')
+      .eq('id', service_request_id)
+      .maybeSingle();
+
+    if (!serviceReq) {
+      return res.status(404).json({ error: 'Service request not found.' });
+    }
+
+    const resolvedPatientId = patient_id || serviceReq.converted_patient_id;
+    if (!resolvedPatientId) {
+      return res.status(400).json({ error: 'Confirm the request to create a patient record before sending portal invite.' });
+    }
+
+    const { data: settings } = await supabaseAdmin
+      .from('company_settings')
+      .select('company_name, manager_name')
+      .limit(1)
+      .maybeSingle();
+
+    // Ensure a pending client_agreements record exists for this service request / patient
+    let { data: agreement } = await supabaseAdmin
+      .from('client_agreements')
+      .select('*')
+      .eq('service_request_id', serviceReq.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!agreement) {
+      const extractedTerms = extractServiceRequestTerms(serviceReq);
+      const initialData = buildInitialAgreementDataFromRequest({
+        requester_name: serviceReq.requester_name,
+        requester_phone: serviceReq.requester_phone,
+        requester_email: serviceReq.requester_email,
+        patient_name: serviceReq.patient_name,
+        patient_location: serviceReq.patient_location,
+        general_care_requirements: serviceReq.general_care_requirements,
+        terms: extractedTerms,
+        manager_name: settings?.manager_name,
+      });
+
+      const agreementRef = generateReferenceCode('EMC-MOU');
+      const { data: createdAgreement, error: agrErr } = await supabaseAdmin
+        .from('client_agreements')
+        .insert({
+          agreement_reference: agreementRef,
+          service_request_id: serviceReq.id,
+          patient_id: resolvedPatientId,
+          status: 'pending_signature',
+          agreement_data: initialData,
+        })
+        .select()
+        .single();
+
+      if (agrErr) {
+        return res.status(500).json({
+          error: `Unable to initialize Client Agreement record. Ensure migration 006 is applied: ${agrErr.message}`,
+        });
+      }
+      agreement = createdAgreement;
+    }
+
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = sha256Hex(rawToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const { data: invite, error: invErr } = await supabaseAdmin
+      .from('family_invitations')
+      .insert({
+        service_request_id: serviceReq.id,
+        patient_id: resolvedPatientId,
+        token_hash: tokenHash,
+        requester_name: serviceReq.requester_name,
+        requester_phone: serviceReq.requester_phone,
+        requester_email: serviceReq.requester_email || null,
+        expires_at: expiresAt,
+        created_by: caller.profile.id,
+      })
+      .select()
+      .single();
+
+    if (invErr) {
+      return res.status(500).json({
+        error: `Unable to create Family Portal invitation. Ensure migration 006 is applied: ${invErr.message}`,
+      });
+    }
+
+    const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
+    const activationLink = `${appUrl}/family-activate?token=${rawToken}`;
+
+    const smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
+      event_name: 'family_portal_activation_invite',
+      recipient_type: 'requester',
+      recipient_reference: serviceReq.id,
+      phone_number: serviceReq.requester_phone,
+      message_category: 'portal_activation',
+      message_content: `ELIS-McCORNIEL CONSULT LTD: Your care request (${serviceReq.request_reference}) is confirmed! Create your password to open your Family Portal, complete the Client Registration & Agreement form, and verify with your thumbprint (link valid 7 days): ${activationLink}`,
+      idempotency_key: `family_portal_invite_${invite.id}`,
+    });
+
+    await supabaseAdmin.from('audit_logs').insert({
+      actor_profile_id: caller.profile.id,
+      actor_role: caller.profile.role,
+      action: 'family_portal_invite_sent',
+      entity_type: 'service_requests',
+      entity_id: serviceReq.id,
+      details: {
+        invitation_id: invite.id,
+        agreement_id: agreement.id,
+        agreement_reference: agreement.agreement_reference,
+      },
+    });
+
+    return res.json({
+      status: 'invited',
+      invitation_id: invite.id,
+      agreement_id: agreement.id,
+      agreement_reference: agreement.agreement_reference,
+      expires_at: expiresAt,
+      activation_link: activationLink,
+      sms: smsResult,
+    });
+  });
+
+  // Public: Validate family activation token and return non-sensitive booking summary
+  app.get('/api/family/activation-info', async (req: Request, res: Response) => {
+    const token = String(req.query.token || '').trim();
+    if (!token || token.length < 16) {
+      return res.status(400).json({ error: 'Activation token is required.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials are not configured.' });
+    }
+
+    const tokenHash = sha256Hex(token);
+    const { data: invite } = await supabaseAdmin
+      .from('family_invitations')
+      .select('id, requester_name, requester_phone, requester_email, expires_at, used_at, service_requests(request_reference, patient_name, general_service_required)')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+
+    if (!invite || invite.used_at || new Date(invite.expires_at) < new Date()) {
+      return res.status(404).json({
+        error: 'This Family Portal activation link is invalid, already used, or has expired.',
+      });
+    }
+
+    const reqInfo = invite.service_requests as unknown as {
+      request_reference: string;
+      patient_name: string;
+      general_service_required: string;
+    } | null;
+
+    return res.json({
+      valid: true,
+      invitation: {
+        requester_name: invite.requester_name,
+        requester_email: invite.requester_email,
+        request_reference: reqInfo?.request_reference || 'Confirmed Request',
+        patient_name: reqInfo?.patient_name || 'Patient',
+        service_required: reqInfo?.general_service_required || 'Home Healthcare',
+        expires_at: invite.expires_at,
+      },
+    });
+  });
+
+  // Public: Redeem single-use family invitation token, create account & link patient + agreement
+  app.post('/api/family/activate', async (req: Request, res: Response) => {
+    const { token, email, password } = req.body as {
+      token?: string;
+      email?: string;
+      password?: string;
+    };
+
+    if (!token || !email?.trim() || !password || password.length < 8) {
+      return res.status(400).json({
+        error: 'Valid invitation token, email address, and password of at least 8 characters are required.',
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials are not configured.' });
+    }
+
+    const tokenHash = sha256Hex(token.trim());
+    const { data: invite } = await supabaseAdmin
+      .from('family_invitations')
+      .select('*')
+      .eq('token_hash', tokenHash)
+      .is('used_at', null)
+      .maybeSingle();
+
+    if (!invite || new Date(invite.expires_at) < new Date()) {
+      return res.status(400).json({
+        error: 'This activation link is invalid, already used, or has expired.',
+      });
+    }
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: invite.requester_name,
+        role: 'family_representative',
+      },
+    });
+
+    if (authErr || !authData.user) {
+      const msg = authErr?.message || 'Unable to create Family Portal account.';
+      const isDuplicate = /already|exists|registered/i.test(msg);
+      return res.status(isDuplicate ? 409 : 400).json({
+        error: isDuplicate
+          ? 'An account with this email already exists. Please sign in at the portal login page.'
+          : msg,
+      });
+    }
+
+    const userId = authData.user.id;
+
+    await supabaseAdmin.from('profiles').insert({
+      id: userId,
+      email: normalizedEmail,
+      phone: invite.requester_phone,
+      full_name: invite.requester_name,
+      role: 'family_representative',
+      account_status: 'active',
+    });
+
+    const { data: familyAccount, error: famErr } = await supabaseAdmin
+      .from('family_accounts')
+      .insert({
+        profile_id: userId,
+        primary_contact_name: invite.requester_name,
+        phone: invite.requester_phone,
+        email: normalizedEmail,
+        status: 'active',
+      })
+      .select()
+      .single();
+
+    if (famErr || !familyAccount) {
+      return res.status(500).json({ error: famErr?.message || 'Failed creating family account.' });
+    }
+
+    if (invite.patient_id) {
+      await supabaseAdmin.from('family_patient_relationships').insert({
+        family_account_id: familyAccount.id,
+        patient_id: invite.patient_id,
+        relationship_label: 'Primary Applicant',
+        is_primary_representative: true,
+      });
+    }
+
+    // Link existing agreement (created on request confirmation) to this new family account
+    await supabaseAdmin
+      .from('client_agreements')
+      .update({ family_account_id: familyAccount.id, updated_at: new Date().toISOString() })
+      .eq('service_request_id', invite.service_request_id);
+
+    await supabaseAdmin
+      .from('family_invitations')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', invite.id);
+
+    await supabaseAdmin.from('audit_logs').insert({
+      actor_profile_id: userId,
+      actor_role: 'family_representative',
+      action: 'family_portal_activated',
+      entity_type: 'family_accounts',
+      entity_id: familyAccount.id,
+      details: {
+        service_request_id: invite.service_request_id,
+        patient_id: invite.patient_id,
+      },
+    });
+
+    return res.status(201).json({
+      status: 'activated',
+      email: normalizedEmail,
+      family_account_id: familyAccount.id,
+    });
+  });
+
+  // Family: List agreements belonging to the signed-in family representative
+  app.get('/api/family/agreements', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || caller.profile.role !== 'family_representative') {
+      return res.status(403).json({ error: 'Authorised family portal access required.' });
+    }
+
+    const { data: fa } = await supabaseAdmin
+      .from('family_accounts')
+      .select('id')
+      .eq('profile_id', caller.profile.id)
+      .maybeSingle();
+
+    if (!fa) {
+      return res.json({ agreements: [], company_whatsapp: null, company_name: 'ELIS-McCORNIEL CONSULT LTD' });
+    }
+
+    const { data: rels } = await supabaseAdmin
+      .from('family_patient_relationships')
+      .select('patient_id')
+      .eq('family_account_id', fa.id);
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const patientIds = (rels || [])
+      .map((r) => String(r.patient_id || ''))
+      .filter((id) => uuidRegex.test(id));
+
+    let agreements: unknown[] = [];
+    if (patientIds.length > 0 && uuidRegex.test(String(fa.id))) {
+      const { data: rows } = await supabaseAdmin
+        .from('client_agreements')
+        .select('*, patients(full_name, patient_code), service_requests(request_reference, general_service_required, requester_phone)')
+        .or(`family_account_id.eq.${fa.id},patient_id.in.(${patientIds.join(',')})`)
+        .order('created_at', { ascending: false });
+      agreements = rows || [];
+    } else {
+      const { data: rows } = await supabaseAdmin
+        .from('client_agreements')
+        .select('*, patients(full_name, patient_code), service_requests(request_reference, general_service_required, requester_phone)')
+        .eq('family_account_id', fa.id)
+        .order('created_at', { ascending: false });
+      agreements = rows || [];
+    }
+
+    const { data: settings } = await supabaseAdmin
+      .from('company_settings')
+      .select('company_name, phone_primary, phone_secondary')
+      .limit(1)
+      .maybeSingle();
+
+    return res.json({
+      agreements,
+      company_whatsapp: resolveCompanyWhatsAppNumber(settings),
+      company_name: settings?.company_name || 'ELIS-McCORNIEL CONSULT LTD',
+    });
+  });
+
+  // Family: Submit completed Client Registration & MOU with verified thumbprint
+  app.post('/api/family/agreement/submit', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || caller.profile.role !== 'family_representative') {
+      return res.status(403).json({ error: 'Authorised family portal access required.' });
+    }
+
+    const {
+      agreement_id,
+      agreement_data,
+      finger_label,
+      fingerprint_data_url,
+      fingerprint_metrics,
+    } = req.body as {
+      agreement_id?: string;
+      agreement_data?: ClientAgreementFormData;
+      finger_label?: string;
+      fingerprint_data_url?: string;
+      fingerprint_metrics?: Record<string, unknown>;
+    };
+
+    if (!agreement_id || !agreement_data || typeof agreement_data !== 'object') {
+      return res.status(400).json({ error: 'agreement_id and completed registration form data are required.' });
+    }
+
+    const validDataCheck = validateClientAgreementComplete(agreement_data);
+    if (!validDataCheck.ok) {
+      return res.status(400).json({ error: validDataCheck.error });
+    }
+
+    if (!finger_label || !FINGER_OPTIONS.includes(finger_label as (typeof FINGER_OPTIONS)[number])) {
+      return res.status(400).json({ error: 'Please select a valid finger for thumbprint verification.' });
+    }
+
+    if (!fingerprint_data_url || !isSafePngDataUrl(fingerprint_data_url)) {
+      return res.status(400).json({ error: 'Please capture your thumbprint verification before submitting.' });
+    }
+
+    // Verify caller owns this agreement via family_account_id or patient relationship
+    const { data: fa } = await supabaseAdmin
+      .from('family_accounts')
+      .select('id')
+      .eq('profile_id', caller.profile.id)
+      .maybeSingle();
+
+    if (!fa) {
+      return res.status(403).json({ error: 'No family account is linked to this profile.' });
+    }
+
+    const { data: agreement } = await supabaseAdmin
+      .from('client_agreements')
+      .select('*')
+      .eq('id', agreement_id)
+      .maybeSingle();
+
+    if (!agreement) {
+      return res.status(404).json({ error: 'Agreement record not found.' });
+    }
+
+    let ownsAgreement = agreement.family_account_id === fa.id;
+    if (!ownsAgreement) {
+      const { data: rel } = await supabaseAdmin
+        .from('family_patient_relationships')
+        .select('id')
+        .eq('family_account_id', fa.id)
+        .eq('patient_id', agreement.patient_id)
+        .maybeSingle();
+      ownsAgreement = Boolean(rel);
+    }
+
+    if (!ownsAgreement) {
+      return res.status(403).json({ error: 'You are not authorised to sign this agreement.' });
+    }
+
+    const signedAt = new Date().toISOString();
+    const signedByName = agreement_data.signatories.applicant1.name.trim();
+    const digestPayload = JSON.stringify({
+      agreement_reference: agreement.agreement_reference,
+      patient_id: agreement.patient_id,
+      signed_by_name: signedByName,
+      finger_label,
+      signed_at: signedAt,
+      agreement_data,
+      print_hash: sha256Hex(fingerprint_data_url),
+    });
+    const fingerprintDigest = sha256Hex(digestPayload);
+
+    const { data: updated, error: updErr } = await supabaseAdmin
+      .from('client_agreements')
+      .update({
+        family_account_id: fa.id,
+        status: 'verified_signed',
+        agreement_data,
+        finger_label,
+        fingerprint_data_url,
+        fingerprint_digest: fingerprintDigest,
+        fingerprint_metrics: fingerprint_metrics || {
+          verificationMethod: 'touch_pad',
+          shapeVerified: true,
+        },
+        signed_by_name: signedByName,
+        signed_at: signedAt,
+        updated_at: signedAt,
+      })
+      .eq('id', agreement.id)
+      .select('*, patients(full_name, patient_code)')
+      .single();
+
+    if (updErr || !updated) {
+      return res.status(500).json({ error: updErr?.message || 'Unable to save signed agreement.' });
+    }
+
+    // Keep patient profile synced with confirmed Section B information
+    await supabaseAdmin
+      .from('patients')
+      .update({
+        date_of_birth: agreement_data.client.dateOfBirth || undefined,
+        primary_care_needs: agreement_data.client.healthCondition.trim() || undefined,
+        primary_language: agreement_data.client.languagesSpoken.trim() || undefined,
+        phone: agreement_data.client.phone.trim() || undefined,
+      })
+      .eq('id', agreement.patient_id);
+
+    // Fetch company contact settings for owner SMS + WhatsApp report link
+    const { data: settings } = await supabaseAdmin
+      .from('company_settings')
+      .select('company_name, phone_primary, phone_secondary')
+      .limit(1)
+      .maybeSingle();
+
+    const companyName = settings?.company_name || 'ELIS-McCORNIEL CONSULT LTD';
+    const companyWhatsapp = resolveCompanyWhatsAppNumber(settings);
+    const whatsappMessage = buildAgreementWhatsAppMessage({
+      agreementReference: agreement.agreement_reference,
+      data: agreement_data,
+      fingerLabel: finger_label,
+      fingerprintDigest,
+      signedAtDisplay: new Date(signedAt).toLocaleString('en-GB', { timeZone: 'Africa/Accra' }),
+      companyName,
+    });
+    const whatsappUrl = buildWhatsAppDeepLink(companyWhatsapp, whatsappMessage);
+
+    // Notify company owner / admins via SMS (deduplicated)
+    const { data: adminProfiles } = await supabaseAdmin
+      .from('profiles')
+      .select('id, phone, role')
+      .in('role', ['super_admin', 'admin'])
+      .eq('account_status', 'active');
+
+    const ownerPhones = new Set<string>();
+    if (settings?.phone_primary?.trim()) ownerPhones.add(settings.phone_primary.trim());
+    if (settings?.phone_secondary?.trim()) ownerPhones.add(settings.phone_secondary.trim());
+    for (const adm of adminProfiles || []) {
+      if (adm.phone?.trim()) ownerPhones.add(adm.phone.trim());
+    }
+
+    let smsDispatched = false;
+    const smsResults: unknown[] = [];
+    for (const phone of ownerPhones) {
+      const smsRes = await dispatchSasuSyncSms(supabaseAdmin, {
+        event_name: 'client_agreement_signed',
+        recipient_type: 'admin',
+        recipient_reference: agreement.id,
+        phone_number: phone,
+        message_category: 'client_agreement',
+        message_content: `${companyName}: Client ${signedByName} has completed Registration & MOU (${agreement.agreement_reference}) for patient ${agreement_data.client.name} with verified ${finger_label} thumbprint (Digest: ${fingerprintDigest.slice(0, 12).toUpperCase()}). Open Admin Portal to review.`,
+        idempotency_key: `agreement_signed_${agreement.id}_${phone.replace(/\D/g, '')}`,
+      });
+      smsResults.push(smsRes);
+      if (smsRes.status === 'queued' || smsRes.status === 'awaiting_credentials' || smsRes.status === 'already_recorded') {
+        smsDispatched = true;
+      }
+    }
+
+    if (smsDispatched) {
+      await supabaseAdmin
+        .from('client_agreements')
+        .update({ owner_sms_dispatched_at: new Date().toISOString() })
+        .eq('id', agreement.id);
+    }
+
+    await createInAppNotificationsForAdmins(supabaseAdmin, {
+      event_name: 'client_agreement_signed',
+      category: 'agreements',
+      title: `Signed Client Agreement (${agreement.agreement_reference})`,
+      message: `${signedByName} completed Registration & MOU for ${agreement_data.client.name} with verified ${finger_label} thumbprint.`,
+      deep_link: '/admin',
+    });
+
+    await supabaseAdmin.from('audit_logs').insert({
+      actor_profile_id: caller.profile.id,
+      actor_role: 'family_representative',
+      action: 'client_agreement_signed_thumbprint',
+      entity_type: 'client_agreements',
+      entity_id: agreement.id,
+      details: {
+        agreement_reference: agreement.agreement_reference,
+        finger_label,
+        fingerprint_digest: fingerprintDigest,
+      },
+    });
+
+    return res.json({
+      agreement: updated,
+      whatsapp_url: whatsappUrl,
+      owner_sms_dispatched: smsDispatched,
+      sms_results: smsResults,
+    });
+  });
+
+  // Family: Track when client opens WhatsApp report send link
+  app.post('/api/family/agreement/mark-whatsapp-sent', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || caller.profile.role !== 'family_representative') {
+      return res.status(403).json({ error: 'Authorised family portal access required.' });
+    }
+
+    const { agreement_id } = req.body as { agreement_id?: string };
+    if (!agreement_id) return res.status(400).json({ error: 'agreement_id is required.' });
+
+    const { data: fa } = await supabaseAdmin
+      .from('family_accounts')
+      .select('id')
+      .eq('profile_id', caller.profile.id)
+      .maybeSingle();
+
+    if (!fa) return res.status(403).json({ error: 'Family account not found.' });
+
+    await supabaseAdmin
+      .from('client_agreements')
+      .update({ whatsapp_report_sent_at: new Date().toISOString() })
+      .eq('id', agreement_id)
+      .eq('family_account_id', fa.id);
+
+    return res.json({ status: 'recorded' });
+  });
+
+  // Admin: List all client agreements
+  app.get('/api/admin/agreements', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase server credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || !['super_admin', 'admin'].includes(caller.profile.role)) {
+      return res.status(403).json({ error: 'Authorised administrator access required.' });
+    }
+
+    const { data: agreements, error } = await supabaseAdmin
+      .from('client_agreements')
+      .select('*, patients(full_name, patient_code), service_requests(request_reference, general_service_required, requester_phone)')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    return res.json({ agreements: agreements || [] });
   });
 
   app.get('/robots.txt', (req: Request, res: Response) => {

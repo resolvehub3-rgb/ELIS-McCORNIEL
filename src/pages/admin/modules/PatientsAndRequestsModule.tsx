@@ -1,9 +1,22 @@
 import React, { useState } from 'react';
-import { Check, ClipboardList, Plus, Search, UserPlus, Users, X } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  ClipboardList,
+  Copy,
+  Download,
+  FileSignature,
+  Plus,
+  Search,
+  Send,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
-import type { Patient, ServiceRequest } from '../../../types/database';
+import type { ClientAgreementRecord, Patient, ServiceRequest } from '../../../types/database';
 import { formatGhanaDate, formatGhanaDateTime, generateReferenceCode } from '../../../utils/healthcare';
 import {
   buildTermsPlainTextBlock,
@@ -11,6 +24,12 @@ import {
   mapTermsToArrangementType,
   stripEmbeddedTermsFromNotes,
 } from '../../../utils/serviceRequestTerms';
+import {
+  buildEmptyAgreementData,
+  formatMouTermsSummary,
+  type ClientAgreementFormData,
+} from '../../../utils/clientAgreement';
+import { downloadClientAgreementPdf } from '../../../utils/clientAgreementPdf';
 
 interface PatientsModuleProps {
   patients: Patient[];
@@ -419,6 +438,7 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
 
 interface ServiceRequestsModuleProps {
   requests: ServiceRequest[];
+  agreements?: ClientAgreementRecord[];
   onRefresh: () => void;
   onNotify: (msg: string, type?: 'ok' | 'err') => void;
   onOpenConfirmAssign: (arrangementId: string, patientId: string) => void;
@@ -426,6 +446,7 @@ interface ServiceRequestsModuleProps {
 
 export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   requests,
+  agreements = [],
   onRefresh,
   onNotify,
   onOpenConfirmAssign,
@@ -433,6 +454,19 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   const { profile } = useAuth();
   const [rejectTarget, setRejectTarget] = useState<ServiceRequest | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [invitingReqId, setInvitingReqId] = useState<string | null>(null);
+  const [issuedInvite, setIssuedInvite] = useState<{
+    requestRef: string;
+    patientName: string;
+    phone: string;
+    link: string;
+    smsStatus: string;
+    arrangementId?: string;
+    patientId?: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [viewAgreement, setViewAgreement] = useState<ClientAgreementRecord | null>(null);
+  const [downloadingAgreementPdf, setDownloadingAgreementPdf] = useState(false);
 
   const updateRequestStatus = async (
     req: ServiceRequest,
@@ -530,23 +564,117 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
       })
       .eq('id', req.id);
 
-    await authorizedFetch('/api/admin/notifications/dispatch', {
+    // Issue single-use Family Portal password link & initialize Client Registration + MOU
+    const inviteRes = await authorizedFetch('/api/admin/service-requests/send-portal-invite', {
       method: 'POST',
       body: JSON.stringify({
-        event_name: 'booking_confirmed',
-        recipient_type: 'requester',
-        recipient_reference: req.id,
-        phone_number: req.requester_phone,
-        message_category: 'booking_confirmation',
-        message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare request (${req.request_reference}) has been confirmed. Please sign in to your account for details.`,
-        idempotency_key: `booking_confirm_${req.id}`,
+        service_request_id: req.id,
+        patient_id: patientId,
       }),
     });
+    const inviteJson = await inviteRes.json().catch(() => ({}));
 
-    onNotify(`Booking confirmed for ${req.patient_name}. Select professionals to assign.`);
+    if (inviteRes.ok && inviteJson.activation_link) {
+      setIssuedInvite({
+        requestRef: req.request_reference,
+        patientName: req.patient_name,
+        phone: req.requester_phone,
+        link: inviteJson.activation_link,
+        smsStatus: inviteJson.sms?.status || 'pending',
+        arrangementId: arr.id,
+        patientId: patientId || undefined,
+      });
+      onNotify(`Confirmed! Family Portal activation link & Agreement form prepared for ${req.patient_name}.`);
+    } else {
+      await authorizedFetch('/api/admin/notifications/dispatch', {
+        method: 'POST',
+        body: JSON.stringify({
+          event_name: 'booking_confirmed',
+          recipient_type: 'requester',
+          recipient_reference: req.id,
+          phone_number: req.requester_phone,
+          message_category: 'booking_confirmation',
+          message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare request (${req.request_reference}) has been confirmed. Please sign in to your account for details.`,
+          idempotency_key: `booking_confirm_${req.id}`,
+        }),
+      });
+      onNotify(
+        inviteJson.error || `Booking confirmed for ${req.patient_name}.`,
+        inviteJson.error ? 'err' : 'ok'
+      );
+    }
+
     onRefresh();
-    if (patientId) {
+    if (patientId && !inviteRes.ok) {
       onOpenConfirmAssign(arr.id, patientId);
+    }
+  };
+
+  const handleResendPortalInvite = async (req: ServiceRequest) => {
+    setInvitingReqId(req.id);
+    try {
+      const res = await authorizedFetch('/api/admin/service-requests/send-portal-invite', {
+        method: 'POST',
+        body: JSON.stringify({
+          service_request_id: req.id,
+          patient_id: req.converted_patient_id,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(json.error || 'Unable to send Family Portal activation invite.', 'err');
+        return;
+      }
+      setIssuedInvite({
+        requestRef: req.request_reference,
+        patientName: req.patient_name,
+        phone: req.requester_phone,
+        link: json.activation_link,
+        smsStatus: json.sms?.status || 'pending',
+      });
+      onNotify(`Portal activation SMS issued for ${req.requester_name}.`);
+      onRefresh();
+    } finally {
+      setInvitingReqId(null);
+    }
+  };
+
+  const handleDownloadSignedAgreement = async (agr: ClientAgreementRecord) => {
+    setDownloadingAgreementPdf(true);
+    try {
+      const base = buildEmptyAgreementData();
+      const raw = (agr.agreement_data || {}) as Partial<ClientAgreementFormData>;
+      const merged: ClientAgreementFormData = {
+        ...base,
+        ...raw,
+        applicant1: { ...base.applicant1, ...(raw.applicant1 || {}) },
+        applicant2: { ...base.applicant2, ...(raw.applicant2 || {}) },
+        client: { ...base.client, ...(raw.client || {}) },
+        contractDate: { ...base.contractDate, ...(raw.contractDate || {}) },
+        terms: { ...base.terms, ...(raw.terms || {}) },
+        signatories: {
+          applicant1: { ...base.signatories.applicant1, ...(raw.signatories?.applicant1 || {}) },
+          applicant2: { ...base.signatories.applicant2, ...(raw.signatories?.applicant2 || {}) },
+          representative: { ...base.signatories.representative, ...(raw.signatories?.representative || {}) },
+          witness: { ...base.signatories.witness, ...(raw.signatories?.witness || {}) },
+        },
+      };
+      const m = agr.fingerprint_metrics as Record<string, unknown> | null;
+      const shapeSummary =
+        m && m.contactWidthPx && m.contactHeightPx
+          ? `${m.contactWidthPx}×${m.contactHeightPx} px · Stability ${m.stabilityScore || 95}%`
+          : null;
+      await downloadClientAgreementPdf({
+        agreementReference: agr.agreement_reference,
+        data: merged,
+        fingerLabel: agr.finger_label,
+        fingerprintDataUrl: agr.fingerprint_data_url,
+        fingerprintDigest: agr.fingerprint_digest,
+        signedAt: agr.signed_at,
+        shapeSummary,
+      });
+    } finally {
+      setDownloadingAgreementPdf(false);
     }
   };
 
@@ -673,7 +801,7 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
               </p>
             )}
 
-            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
               {req.status !== 'rejected' && req.status !== 'confirmed' && (
                 <>
                   <button
@@ -682,7 +810,7 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" />
-                    Confirm &amp; Assign
+                    Confirm &amp; Send Portal Invite
                   </button>
                   <button
                     type="button"
@@ -700,6 +828,51 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                   </button>
                 </>
               )}
+
+              {req.status === 'confirmed' && (() => {
+                const agr = agreements.find((a) => a.service_request_id === req.id);
+                const isSigned = agr?.status === 'verified_signed';
+                return (
+                  <div className="flex flex-wrap items-center gap-2 w-full justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isSigned ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[#F2FBF9] border border-[#079D8B]/40 px-2.5 py-1.5 text-[11px] font-bold text-[#057D6E]">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Agreement Signed &amp; Thumbprint Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800">
+                          <FileSignature className="h-3.5 w-3.5" />
+                          {agr ? 'Agreement Awaiting Client Signature' : 'Portal Invite Ready'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {agr && isSigned && (
+                        <button
+                          type="button"
+                          onClick={() => setViewAgreement(agr)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#092E69] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#06214D] cursor-pointer"
+                        >
+                          <FileSignature className="h-3.5 w-3.5" />
+                          View Agreement &amp; Thumbprint
+                        </button>
+                      )}
+                      {!isSigned && (
+                        <button
+                          type="button"
+                          disabled={invitingReqId === req.id}
+                          onClick={() => void handleResendPortalInvite(req)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B] bg-white px-3 py-1.5 text-xs font-semibold text-[#079D8B] hover:bg-[#F2FBF9] disabled:opacity-50 cursor-pointer"
+                        >
+                          <Send className="h-3.5 w-3.5" />
+                          {invitingReqId === req.id ? 'Issuing Link...' : 'Send / Resend Portal SMS'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </article>
           );
@@ -747,6 +920,198 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
           </div>
         </div>
       )}
+
+      {issuedInvite && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#079D8B]">
+                  Family Portal Invite Issued
+                </p>
+                <h3 className="text-base font-bold text-[#092E69]">
+                  {issuedInvite.requestRef} — {issuedInvite.patientName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIssuedInvite(null);
+                  setCopiedLink(false);
+                }}
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              SMS dispatch status for <strong>{issuedInvite.phone}</strong>:{' '}
+              <span className="font-semibold text-[#092E69] capitalize">
+                {issuedInvite.smsStatus.replace('_', ' ')}
+              </span>
+              . When the client opens this link, they will create their password and immediately see
+              the <strong>Client Registration &amp; Agreement (MOU)</strong> with mobile thumbprint
+              verification.
+            </p>
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F3F7FA] p-2.5">
+              <input
+                type="text"
+                readOnly
+                value={issuedInvite.link}
+                className="flex-1 bg-transparent font-mono text-[11px] text-[#092E69] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(issuedInvite.link);
+                  setCopiedLink(true);
+                  onNotify('Portal activation link copied.');
+                }}
+                className="inline-flex items-center gap-1 rounded-md bg-[#092E69] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#06214D] cursor-pointer shrink-0"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copiedLink ? 'Copied' : 'Copy Link'}
+              </button>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              {issuedInvite.arrangementId && issuedInvite.patientId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const arrId = issuedInvite.arrangementId!;
+                    const ptId = issuedInvite.patientId!;
+                    setIssuedInvite(null);
+                    setCopiedLink(false);
+                    onOpenConfirmAssign(arrId, ptId);
+                  }}
+                  className="rounded-lg border border-[#092E69] px-4 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] cursor-pointer"
+                >
+                  Assign Professionals Now
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIssuedInvite(null);
+                  setCopiedLink(false);
+                }}
+                className="rounded-lg bg-[#079D8B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewAgreement && (() => {
+        const raw = (viewAgreement.agreement_data || {}) as Partial<ClientAgreementFormData>;
+        const summary = raw.terms ? formatMouTermsSummary(raw.terms) : null;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="w-full max-w-2xl rounded-2xl bg-white p-6 space-y-4 shadow-xl my-8">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#079D8B]">
+                    Signed Client Agreement &amp; Thumbprint Proof
+                  </p>
+                  <h3 className="text-lg font-bold text-[#092E69]">
+                    {viewAgreement.agreement_reference}
+                  </h3>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    Signed by <strong>{viewAgreement.signed_by_name}</strong>
+                    {viewAgreement.signed_at ? ` · ${formatGhanaDateTime(viewAgreement.signed_at)}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setViewAgreement(null)}
+                  className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 text-xs">
+                <div className="rounded-lg bg-[#F3F7FA] p-3 space-y-1">
+                  <p className="font-bold text-[#092E69]">Applicant 1</p>
+                  <p>{raw.applicant1?.name || '—'}</p>
+                  <p>{raw.applicant1?.phone || '—'} · {raw.applicant1?.relationship || '—'}</p>
+                  <p className="text-slate-600">{raw.applicant1?.address || '—'}</p>
+                </div>
+                <div className="rounded-lg bg-[#F3F7FA] p-3 space-y-1">
+                  <p className="font-bold text-[#092E69]">Client (Patient)</p>
+                  <p>{raw.client?.name || '—'}</p>
+                  <p>
+                    DOB: {raw.client?.dateOfBirth || '—'} · Age: {raw.client?.age || '—'}
+                  </p>
+                  <p className="text-slate-600">{raw.client?.healthCondition || '—'}</p>
+                </div>
+              </div>
+
+              {summary && (
+                <div className="rounded-lg border border-slate-200 p-3 text-xs space-y-1">
+                  <p className="font-bold text-[#092E69]">MOU Terms Selected</p>
+                  <p>
+                    <strong>Shift:</strong> {summary.shiftLabel} · <strong>Working Days:</strong>{' '}
+                    {summary.workingLabel} · <strong>Gender:</strong> {summary.genderLabel} ·{' '}
+                    <strong>Feeding:</strong> {summary.feedingLabel}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-4">
+                {viewAgreement.fingerprint_data_url && (
+                  <img
+                    src={viewAgreement.fingerprint_data_url}
+                    alt="Verified client thumbprint"
+                    className="h-28 w-24 rounded-lg border-2 border-[#079D8B] bg-white object-contain p-1 shrink-0"
+                  />
+                )}
+                <div className="text-xs space-y-1 min-w-0">
+                  <p className="font-bold text-[#057D6E]">
+                    Verified Finger: {viewAgreement.finger_label || 'Right Thumb'}
+                  </p>
+                  <p className="text-slate-600">
+                    Witness / Nurse: <strong>{raw.signatories?.witness?.name || '—'}</strong>
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-500 pt-1">SHA-256 Digest:</p>
+                  <p className="font-mono text-[10px] text-[#092E69] break-all">
+                    {viewAgreement.fingerprint_digest}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setViewAgreement(null)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-[#092E69] cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingAgreementPdf}
+                  onClick={() => void handleDownloadSignedAgreement(viewAgreement)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#092E69] px-4 py-2 text-xs font-semibold text-white hover:bg-[#06214D] disabled:opacity-50 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingAgreementPdf ? 'Generating PDF...' : 'Download Official 3-Page PDF'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

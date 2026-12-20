@@ -34,10 +34,11 @@ import {
 } from '../../components/AdminCardPrimitives';
 import { AdminComplianceGroundingCard } from '../../components/AdminComplianceGroundingCard';
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
-import { supabase } from '../../lib/supabase';
+import { authorizedFetch, supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import type {
   CareArrangement,
+  ClientAgreementRecord,
   ClinicalReport,
   CompanySettings,
   CompletionSubmission,
@@ -103,6 +104,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [patients, setPatients] = useState<Patient[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
+  const [clientAgreements, setClientAgreements] = useState<ClientAgreementRecord[]>([]);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [arrangements, setArrangements] = useState<CareArrangement[]>([]);
   const [assignments, setAssignments] = useState<ProfessionalAssignment[]>([]);
@@ -191,6 +193,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (recRes.data) setRecruitmentApps(recRes.data);
     if (medRes.data) setMediaAssets(medRes.data as MediaAsset[]);
     if (docRes.data) setDocuments(docRes.data);
+
+    try {
+      const agrRes = await authorizedFetch('/api/admin/agreements');
+      if (agrRes.ok) {
+        const agrJson = await agrRes.json();
+        setClientAgreements((agrJson.agreements as ClientAgreementRecord[]) || []);
+      }
+    } catch {
+      // non-blocking if migration 006 not applied yet
+    }
   }, []);
 
   useEffect(() => {
@@ -226,6 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       'recruitment_applications',
       'media_assets',
       'document_records',
+      'client_agreements',
     ] as const;
 
     let channel = supabase.channel('admin-realtime');
@@ -860,6 +873,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'requests' && (
         <ServiceRequestsModule
           requests={requests}
+          agreements={clientAgreements}
           onRefresh={() => void loadAllAdminData()}
           onNotify={notify}
           onOpenConfirmAssign={(arrId, ptId) => {

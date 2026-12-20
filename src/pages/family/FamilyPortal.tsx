@@ -3,33 +3,43 @@ import {
   Calendar,
   CreditCard,
   Download,
+  FileSignature,
   FileText,
   Home,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
+import { ClientRegistrationAgreementForm } from '../../components/ClientRegistrationAgreementForm';
 import { useAuth } from '../../hooks/useAuth';
-import { supabase } from '../../lib/supabase';
+import { authorizedFetch, supabase } from '../../lib/supabase';
 import type {
   CareArrangement,
+  ClientAgreementRecord,
   ClinicalReport,
+  CompanySettings,
   InvoiceRecord,
   Patient,
   PaymentRecord,
   ProfessionalAssignment,
   ShiftRecord,
 } from '../../types/database';
+import { resolveCompanyWhatsAppNumber } from '../../utils/complianceAndWhatsapp';
 import { exportInvoiceOrReceiptPdf } from '../../utils/exports';
 import { formatCurrencyGHS, formatGhanaDate, formatGhanaDateTime } from '../../utils/healthcare';
 
 interface FamilyPortalProps {
+  companySettings?: CompanySettings | null;
   onNavigateHome: () => void;
 }
 
-export const FamilyPortal: React.FC<FamilyPortalProps> = ({ onNavigateHome }) => {
+export const FamilyPortal: React.FC<FamilyPortalProps> = ({
+  companySettings,
+  onNavigateHome,
+}) => {
   const { familyAccountId, profile } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
+  const [autoOpenedAgreement, setAutoOpenedAgreement] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -39,6 +49,9 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({ onNavigateHome }) =>
   const [reports, setReports] = useState<ClinicalReport[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [agreements, setAgreements] = useState<ClientAgreementRecord[]>([]);
+  const [apiCompanyWhatsapp, setApiCompanyWhatsapp] = useState<string | null>(null);
+  const [apiCompanyName, setApiCompanyName] = useState<string>('ELIS-McCORNIEL CONSULT LTD');
 
   const loadFamilyData = useCallback(async () => {
     if (!supabase || !familyAccountId) {
@@ -102,8 +115,26 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({ onNavigateHome }) =>
     setReports((repRes.data as ClinicalReport[]) || []);
     setInvoices((invRes.data as InvoiceRecord[]) || []);
     setPayments((payRes.data as PaymentRecord[]) || []);
+
+    try {
+      const agrRes = await authorizedFetch('/api/family/agreements');
+      if (agrRes.ok) {
+        const agrJson = await agrRes.json();
+        const rows = (agrJson.agreements as ClientAgreementRecord[]) || [];
+        setAgreements(rows);
+        if (agrJson.company_whatsapp) setApiCompanyWhatsapp(agrJson.company_whatsapp);
+        if (agrJson.company_name) setApiCompanyName(agrJson.company_name);
+        if (!autoOpenedAgreement && rows.some((a) => a.status === 'pending_signature')) {
+          setActiveTab('agreement');
+          setAutoOpenedAgreement(true);
+        }
+      }
+    } catch {
+      // non-blocking fallback if table migration is not yet applied
+    }
+
     setLoading(false);
-  }, [familyAccountId]);
+  }, [autoOpenedAgreement, familyAccountId]);
 
   useEffect(() => {
     void loadFamilyData();
@@ -119,8 +150,18 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({ onNavigateHome }) =>
     };
   }, [loadFamilyData]);
 
+  const pendingAgreementCount = agreements.filter((a) => a.status === 'pending_signature').length;
+  const resolvedWhatsapp = resolveCompanyWhatsAppNumber(companySettings) || apiCompanyWhatsapp;
+  const resolvedCompanyName = companySettings?.company_name || apiCompanyName;
+
   const navItems: PortalNavItem[] = [
     { id: 'overview', label: 'Family Overview', icon: Home },
+    {
+      id: 'agreement',
+      label: 'Registration & Agreement',
+      icon: FileSignature,
+      badgeCount: pendingAgreementCount > 0 ? pendingAgreementCount : undefined,
+    },
     { id: 'patients', label: 'Patients & Care Plans', icon: Users },
     { id: 'schedules', label: 'Care Schedules', icon: Calendar },
     { id: 'professionals', label: 'Assigned Professionals', icon: UserCheck },
@@ -147,8 +188,57 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({ onNavigateHome }) =>
         </div>
       ) : (
         <div className="space-y-6">
+          {activeTab === 'agreement' && (
+            <div className="space-y-6">
+              {agreements.length === 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+                  No Client Registration &amp; Agreement forms are linked to your account yet. Once
+                  administration confirms your request, your form will appear here automatically.
+                </div>
+              ) : (
+                agreements.map((agr) => (
+                  <ClientRegistrationAgreementForm
+                    key={agr.id}
+                    agreement={agr}
+                    companyWhatsapp={resolvedWhatsapp}
+                    companyName={resolvedCompanyName}
+                    onAgreementUpdated={(updated) => {
+                      setAgreements((prev) =>
+                        prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+                      );
+                    }}
+                  />
+                ))
+              )}
+            </div>
+          )}
+
           {activeTab === 'overview' && (
             <>
+              {pendingAgreementCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#079D8B]/40 bg-[#F2FBF9] p-4 sm:p-5">
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-bold uppercase tracking-wide text-[#079D8B]">
+                      Action Required
+                    </p>
+                    <p className="text-sm font-bold text-[#092E69]">
+                      Complete your Client Registration &amp; Agreement (MOU)
+                    </p>
+                    <p className="text-slate-600">
+                      Sign and verify with your thumbprint on your mobile device to notify the
+                      company owner and download your official agreement PDF.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('agreement')}
+                    className="rounded-lg bg-[#079D8B] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#057D6E] cursor-pointer"
+                  >
+                    Open Registration &amp; Agreement
+                  </button>
+                </div>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-white p-5">
                   <p className="text-xs text-slate-500">Authorised Patients</p>

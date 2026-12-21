@@ -23,6 +23,8 @@ interface MobileThumbprintPadProps {
   captured: VerifiedThumbprintResult | null;
   onCapture: (result: VerifiedThumbprintResult | null) => void;
   disabled?: boolean;
+  readyLabel?: string;
+  caption?: string;
 }
 
 interface TouchSample {
@@ -193,6 +195,8 @@ export const MobileThumbprintPad: React.FC<MobileThumbprintPadProps> = ({
   captured,
   onCapture,
   disabled = false,
+  readyLabel = 'Ready to Submit Agreement',
+  caption = 'Your verified thumb impression captures contact shape and stability metadata together with a server-computed SHA-256 verification digest inside your signed Client Registration & Memorandum of Understanding PDF.',
 }) => {
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -461,7 +465,7 @@ export const MobileThumbprintPad: React.FC<MobileThumbprintPadProps> = ({
                 <span>Thumb Shape Verified</span>
               </div>
               <p className="text-sm font-semibold text-white">
-                {captured.fingerLabel} — Ready to Submit Agreement
+                {captured.fingerLabel} — {readyLabel}
               </p>
               <p className="text-xs text-slate-200 leading-relaxed tabular-nums">
                 Contact shape: <strong>{captured.metrics.contactWidthPx}×{captured.metrics.contactHeightPx} px</strong>{' '}
@@ -559,11 +563,7 @@ export const MobileThumbprintPad: React.FC<MobileThumbprintPadProps> = ({
         )}
       </div>
 
-      <p className="text-[11px] leading-relaxed text-slate-500">
-        Your verified thumb impression captures contact shape and stability metadata together with
-        a server-computed SHA-256 verification digest inside your signed Client Registration &amp;
-        Memorandum of Understanding PDF.
-      </p>
+      <p className="text-[11px] leading-relaxed text-slate-500">{caption}</p>
     </div>
   );
 };

@@ -1,3 +1,5 @@
+import type { NurseComplianceMeta } from './nurseOnboardingDocs';
+
 export type RecruitmentDocSlot = 'cv' | 'licence' | 'passport';
 
 export type FingerOption =
@@ -36,6 +38,7 @@ export interface RecruitmentDocumentPaths {
   passport?: string;
   legacy?: string;
   verification?: RecruitmentVerificationMeta;
+  nurse_packet?: NurseComplianceMeta;
 }
 
 export interface RecruitmentDocSpec {
@@ -283,6 +286,7 @@ export function serializeRecruitmentDocuments(docs: {
   passport?: string | null;
   legacy?: string | null;
   verification?: RecruitmentVerificationMeta | null;
+  nurse_packet?: NurseComplianceMeta | null;
 }): string | null {
   const cleaned: {
     v: 1;
@@ -291,6 +295,7 @@ export function serializeRecruitmentDocuments(docs: {
     passport?: string;
     legacy?: string;
     verification?: RecruitmentVerificationMeta;
+    nurse_packet?: NurseComplianceMeta;
   } = { v: 1 };
   let count = 0;
 
@@ -361,6 +366,67 @@ export function serializeRecruitmentDocuments(docs: {
       count += 1;
     }
   }
+  if (docs.nurse_packet && typeof docs.nurse_packet === 'object') {
+    const np = docs.nurse_packet;
+    const sanitizedPacket: NurseComplianceMeta = {};
+    if (np.status === 'awaiting_signoff' || np.status === 'signed') {
+      sanitizedPacket.status = np.status;
+    }
+    if (typeof np.packet_reference === 'string' && np.packet_reference.trim()) {
+      sanitizedPacket.packet_reference = np.packet_reference.trim().slice(0, 80);
+    }
+    if (typeof np.token_hash === 'string' && /^[a-f0-9]{64}$/i.test(np.token_hash.trim())) {
+      sanitizedPacket.token_hash = np.token_hash.trim().toLowerCase();
+    }
+    if (typeof np.token_expires_at === 'string' && np.token_expires_at.trim()) {
+      sanitizedPacket.token_expires_at = np.token_expires_at.trim();
+    }
+    if (np.acknowledged_docs && typeof np.acknowledged_docs === 'object') {
+      sanitizedPacket.acknowledged_docs = {
+        code_of_conduct: Boolean(np.acknowledged_docs.code_of_conduct),
+        mou_undertaking: Boolean(np.acknowledged_docs.mou_undertaking),
+        individual_care_plan: Boolean(np.acknowledged_docs.individual_care_plan),
+      };
+    }
+    if (typeof np.full_name_confirmed === 'string' && np.full_name_confirmed.trim()) {
+      sanitizedPacket.full_name_confirmed = np.full_name_confirmed.trim().slice(0, 160);
+    }
+    if (typeof np.nmc_pin === 'string' && np.nmc_pin.trim()) {
+      sanitizedPacket.nmc_pin = np.nmc_pin.trim().slice(0, 80);
+    }
+    if (typeof np.ghana_card_number === 'string' && np.ghana_card_number.trim()) {
+      sanitizedPacket.ghana_card_number = np.ghana_card_number.trim().slice(0, 60);
+    }
+    if (typeof np.finger_label === 'string' && np.finger_label.trim()) {
+      sanitizedPacket.finger_label = np.finger_label.trim().slice(0, 40);
+    }
+    if (
+      typeof np.fingerprint_digest === 'string' &&
+      /^[a-f0-9]{64}$/i.test(np.fingerprint_digest.trim())
+    ) {
+      sanitizedPacket.fingerprint_digest = np.fingerprint_digest.trim().toLowerCase();
+    }
+    if (np.fingerprint_data_url && isSafePngDataUrl(np.fingerprint_data_url)) {
+      sanitizedPacket.fingerprint_data_url = np.fingerprint_data_url.trim();
+    }
+    if (np.thumbprint_metrics && typeof np.thumbprint_metrics === 'object') {
+      sanitizedPacket.thumbprint_metrics = np.thumbprint_metrics;
+    }
+    if (typeof np.signed_at === 'string' && np.signed_at.trim()) {
+      sanitizedPacket.signed_at = np.signed_at.trim();
+    }
+    if (typeof np.admin_sms_sent_at === 'string' && np.admin_sms_sent_at.trim()) {
+      sanitizedPacket.admin_sms_sent_at = np.admin_sms_sent_at.trim();
+    }
+    if (typeof np.approval_sms_sent_at === 'string' && np.approval_sms_sent_at.trim()) {
+      sanitizedPacket.approval_sms_sent_at = np.approval_sms_sent_at.trim();
+    }
+
+    if (Object.keys(sanitizedPacket).length > 0) {
+      cleaned.nurse_packet = sanitizedPacket;
+      count += 1;
+    }
+  }
 
   return count > 0 ? JSON.stringify(cleaned) : null;
 }
@@ -427,6 +493,63 @@ export function parseRecruitmentDocuments(
         }
         if (Object.keys(verification).length > 0) {
           result.verification = verification;
+        }
+      }
+      if (parsed.nurse_packet && typeof parsed.nurse_packet === 'object') {
+        const np = parsed.nurse_packet as Record<string, unknown>;
+        const packet: NurseComplianceMeta = {};
+        if (np.status === 'awaiting_signoff' || np.status === 'signed') {
+          packet.status = np.status;
+        }
+        if (typeof np.packet_reference === 'string') {
+          packet.packet_reference = np.packet_reference;
+        }
+        if (typeof np.token_hash === 'string' && /^[a-f0-9]{64}$/i.test(np.token_hash)) {
+          packet.token_hash = np.token_hash.toLowerCase();
+        }
+        if (typeof np.token_expires_at === 'string') {
+          packet.token_expires_at = np.token_expires_at;
+        }
+        if (np.acknowledged_docs && typeof np.acknowledged_docs === 'object') {
+          const ack = np.acknowledged_docs as Record<string, unknown>;
+          packet.acknowledged_docs = {
+            code_of_conduct: Boolean(ack.code_of_conduct),
+            mou_undertaking: Boolean(ack.mou_undertaking),
+            individual_care_plan: Boolean(ack.individual_care_plan),
+          };
+        }
+        if (typeof np.full_name_confirmed === 'string') {
+          packet.full_name_confirmed = np.full_name_confirmed;
+        }
+        if (typeof np.nmc_pin === 'string') {
+          packet.nmc_pin = np.nmc_pin;
+        }
+        if (typeof np.ghana_card_number === 'string') {
+          packet.ghana_card_number = np.ghana_card_number;
+        }
+        if (typeof np.finger_label === 'string') {
+          packet.finger_label = np.finger_label;
+        }
+        if (typeof np.fingerprint_digest === 'string' && /^[a-f0-9]{64}$/i.test(np.fingerprint_digest)) {
+          packet.fingerprint_digest = np.fingerprint_digest.toLowerCase();
+        }
+        if (isSafePngDataUrl(np.fingerprint_data_url)) {
+          packet.fingerprint_data_url = np.fingerprint_data_url;
+        }
+        if (np.thumbprint_metrics && typeof np.thumbprint_metrics === 'object') {
+          packet.thumbprint_metrics = np.thumbprint_metrics as NurseComplianceMeta['thumbprint_metrics'];
+        }
+        if (typeof np.signed_at === 'string') {
+          packet.signed_at = np.signed_at;
+        }
+        if (typeof np.admin_sms_sent_at === 'string') {
+          packet.admin_sms_sent_at = np.admin_sms_sent_at;
+        }
+        if (typeof np.approval_sms_sent_at === 'string') {
+          packet.approval_sms_sent_at = np.approval_sms_sent_at;
+        }
+        if (Object.keys(packet).length > 0) {
+          result.nurse_packet = packet;
         }
       }
       return result;

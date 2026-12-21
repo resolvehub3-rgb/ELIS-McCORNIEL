@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
+  FileText,
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
@@ -12,6 +13,11 @@ import {
   createInitialUploadState,
   type RecruitmentUploadStateMap,
 } from '../../components/RecruitmentDocumentUploader';
+import {
+  DownloadNursePacketButton,
+  NurseOnboardingPacket,
+  type NurseSignedPacketResult,
+} from '../../components/NurseOnboardingPacket';
 import {
   RECRUITMENT_DOC_SPECS,
   getMissingRecruitmentDocs,
@@ -24,6 +30,7 @@ interface RecruitmentPageProps {
 }
 
 export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) => {
+  const cardTopRef = useRef<HTMLDivElement | null>(null);
   const [form, setForm] = useState({
     applicant_name: '',
     phone: '',
@@ -38,7 +45,16 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [appRef, setAppRef] = useState<string | null>(null);
+  const [nursePacketToken, setNursePacketToken] = useState<string | null>(null);
+  const [submittedNurseInfo, setSubmittedNurseInfo] = useState<{
+    applicantName: string;
+    phone: string;
+    email: string;
+    qualifications: string;
+  } | null>(null);
+  const [signedNursePacket, setSignedNursePacket] = useState<NurseSignedPacketResult | null>(null);
 
+  const isNurse = form.profession === 'nurse';
   const isUploadingAny =
     documents.cv.status === 'uploading' ||
     documents.licence.status === 'uploading' ||
@@ -52,6 +68,12 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
   const missingDocs = getMissingRecruitmentDocs(uploadedDocs);
   const allDocsUploaded = missingDocs.length === 0;
   const missingDocLabels = missingDocs.map((slot) => RECRUITMENT_DOC_SPECS[slot].shortTitle);
+
+  const scrollCardTop = () => {
+    window.requestAnimationFrame(() => {
+      cardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +120,17 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
         setError(data.error || 'Failed to submit application.');
       } else {
         setAppRef(data.application_reference);
+        if (form.profession === 'nurse' && data.nurse_packet_token) {
+          setNursePacketToken(data.nurse_packet_token);
+          setSubmittedNurseInfo({
+            applicantName: form.applicant_name.trim(),
+            phone: form.phone.trim(),
+            email: form.email.trim(),
+            qualifications: form.qualifications.trim(),
+          });
+        }
         setDocuments(createInitialUploadState());
+        scrollCardTop();
       }
     } catch {
       setError('Network error submitting recruitment application.');
@@ -180,8 +212,8 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   <div className="flex items-start gap-2.5">
                     <ShieldCheck className="h-4 w-4 text-[#F3DB16] shrink-0 mt-0.5" />
                     <span>
-                      All qualifications and regulatory body PINs are verified by administration
-                      prior to portal activation
+                      Nurses review &amp; thumbprint-sign the 3 official Nursing Department PDFs
+                      online immediately after submitting — no hardcopy needed
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -210,22 +242,103 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
             </div>
           </div>
 
-          {/* Application form card */}
-          <div className="min-w-0 lg:col-span-7 rounded-2xl border border-white/25 border-t-4 border-t-[#079D8B] bg-white p-6 sm:p-9 shadow-2xl">
+          {/* Application form / Nurse compliance packet card */}
+          <div
+            ref={cardTopRef}
+            className="min-w-0 lg:col-span-7 scroll-mt-24 rounded-2xl border border-white/25 border-t-4 border-t-[#079D8B] bg-white p-6 sm:p-9 shadow-2xl"
+          >
             <div className="border-b border-slate-200 pb-5 mb-6">
               <p className="text-xs font-semibold text-[#079D8B]">
                 Healthcare Careers · Recruitment
               </p>
               <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#092E69]">
-                Apply as a Healthcare Professional
+                {signedNursePacket
+                  ? 'Nursing Application & Signed Documents Submitted'
+                  : appRef && nursePacketToken && submittedNurseInfo
+                    ? 'Step 2: Review & Sign Nursing Department Documents'
+                    : 'Apply as a Healthcare Professional'}
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
-                Submit your qualifications, registration PIN, and supporting CV or licence below for
-                administrative credential verification.
+                {signedNursePacket
+                  ? 'Your nursing application and thumbprint-signed compliance packet have been delivered directly to management.'
+                  : appRef && nursePacketToken && submittedNurseInfo
+                    ? 'Read all 3 official Nursing Department documents below, confirm each, and sign with your thumbprint.'
+                    : 'Submit your qualifications, registration PIN, and supporting CV or licence below for administrative credential verification.'}
               </p>
             </div>
 
-            {appRef ? (
+            {appRef && signedNursePacket && submittedNurseInfo ? (
+              <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#057D6E] font-bold text-base">
+                  <CheckCircle2 className="h-6 w-6 shrink-0" />
+                  <span>Nursing Packet Submitted via Portal</span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 rounded-lg border border-[#079D8B]/20 bg-white p-4 text-xs">
+                  <div>
+                    <p className="text-slate-500">Application Reference</p>
+                    <p className="font-mono font-bold text-[#092E69]">{appRef}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Compliance Packet Reference</p>
+                    <p className="font-mono font-bold text-[#092E69]">
+                      {signedNursePacket.packet_reference}
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="text-slate-500">SHA-256 Verification Seal</p>
+                    <p className="font-mono text-[11px] text-slate-700 break-all">
+                      {signedNursePacket.fingerprint_digest}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-700">
+                  All 3 official Nursing Department documents (<strong>Codes of Conduct</strong>,{' '}
+                  <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
+                  <strong>Individual Care Plan</strong>) and your verified thumbprint have been
+                  submitted directly to <strong className="text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>{' '}
+                  through the portal — <strong>no hardcopy submission is needed</strong>. Management
+                  has been notified to review your application. Once approved, you will receive an{' '}
+                  <strong>approval SMS</strong> confirming your application status.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <DownloadNursePacketButton
+                    applicationReference={appRef}
+                    applicantName={submittedNurseInfo.applicantName}
+                    phone={submittedNurseInfo.phone}
+                    email={submittedNurseInfo.email || null}
+                    qualifications={submittedNurseInfo.qualifications}
+                    packet={signedNursePacket.packet}
+                    label="Download Your Signed Copy (PDF)"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppRef(null);
+                      setNursePacketToken(null);
+                      setSubmittedNurseInfo(null);
+                      setSignedNursePacket(null);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] hover:bg-slate-50 cursor-pointer"
+                  >
+                    Return to Application Form
+                  </button>
+                </div>
+              </div>
+            ) : appRef && nursePacketToken && submittedNurseInfo ? (
+              <NurseOnboardingPacket
+                mode="sign"
+                applicationReference={appRef}
+                nursePacketToken={nursePacketToken}
+                applicantName={submittedNurseInfo.applicantName}
+                phone={submittedNurseInfo.phone}
+                email={submittedNurseInfo.email || null}
+                qualifications={submittedNurseInfo.qualifications}
+                onSubmitted={(result) => {
+                  setSignedNursePacket(result);
+                  scrollCardTop();
+                }}
+              />
+            ) : appRef ? (
               <div className="rounded-xl border border-[#079D8B]/30 bg-[#F3F7FA] p-6 space-y-3">
                 <div className="flex items-center gap-2 text-[#079D8B] font-bold">
                   <CheckCircle2 className="h-5 w-5" />
@@ -235,11 +348,10 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   Reference number: <strong className="font-mono">{appRef}</strong>
                 </p>
                 <p className="text-xs leading-relaxed text-slate-600">
-                  Please wait for admin approval. Once our management team approves your
-                  application, you will receive an SMS notification containing your private
-                  verification link from <strong>ELIS-McCORNIEL CONSULT LTD</strong> to review your
-                  verification form, complete on-screen fingerprinting, and download your verified
-                  PDF certificate.
+                  Your application has been received by{' '}
+                  <strong>ELIS-McCORNIEL CONSULT LTD</strong> for management review. Once approved,
+                  you will receive an SMS notification confirming your application approval and next
+                  steps.
                 </p>
               </div>
             ) : (
@@ -325,6 +437,20 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   </div>
                 </div>
 
+                {isNurse && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-3.5 text-xs text-slate-700">
+                    <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      <strong className="text-[#092E69]">Nursing Department Step 2:</strong> Immediately
+                      after submitting this form, you will review the{' '}
+                      <strong>3 official Nursing Department PDFs</strong> (Codes of Conduct, MOU &amp;
+                      Professional Undertaking, and Individual Care Plan), complete your{' '}
+                      <strong>thumbprint sign-off</strong> online, and submit directly through the
+                      portal — no hardcopy required.
+                    </p>
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="rec-qual" className="block text-xs font-semibold text-[#092E69] mb-1.5">
                     Qualifications &amp; Registration / PIN *
@@ -393,7 +519,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                       className="flex items-center gap-2 rounded-lg border border-[#079D8B]/40 bg-[#F2FBF9] px-3.5 py-2.5 text-xs font-medium text-[#057D6E]"
                     >
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[#079D8B]" />
-                      <span>All 3 required documents uploaded — ready to submit.</span>
+                      <span>All 3 required documents uploaded — ready to continue.</span>
                     </p>
                   )}
 
@@ -410,8 +536,10 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                     {isUploadingAny
                       ? 'Uploading Documents...'
                       : submitting
-                        ? 'Submitting Application...'
-                        : 'Submit Recruitment Application & Wait for Admin Approval'}
+                        ? 'Saving Application...'
+                        : isNurse
+                          ? 'Continue to Nursing Documents & Thumbprint Sign-Off'
+                          : 'Submit Recruitment Application & Wait for Admin Approval'}
                   </button>
                 </div>
               </form>

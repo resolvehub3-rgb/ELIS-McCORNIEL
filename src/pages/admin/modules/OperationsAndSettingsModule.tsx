@@ -38,6 +38,8 @@ import {
   validateVerificationFormFile,
 } from '../../../utils/recruitmentDocs';
 import { downloadVerifiedDocumentsPdf } from '../../../utils/verifiedDocPdf';
+import { DownloadNursePacketButton } from '../../../components/NurseOnboardingPacket';
+import { NURSE_OFFICIAL_DOCUMENTS } from '../../../utils/nurseOnboardingDocs';
 
 interface RecruitmentAppRow {
   id: string;
@@ -447,10 +449,11 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
     e.preventDefault();
     if (!approveApp) return;
 
+    const isNurseApp = approveApp.profession === 'nurse';
     const existingMeta = parseRecruitmentDocuments(approveApp.supporting_document_path).verification;
     const hasExistingForm = Boolean(existingMeta?.verification_form_path);
 
-    if (!verificationFile && !hasExistingForm) {
+    if (!isNurseApp && !verificationFile && !hasExistingForm) {
       setVerificationFileError(
         'Please upload the verification form (PDF, Word, JPG, or PNG) for the applicant to review and verify.'
       );
@@ -460,6 +463,43 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
     setApproving(true);
     setVerificationFileError(null);
     try {
+      if (isNurseApp) {
+        const res = await authorizedFetch('/api/admin/recruitment/approve', {
+          method: 'POST',
+          body: JSON.stringify({
+            application_id: approveApp.id,
+            approval_mode: 'nurse_approval_only',
+            approval_note: approvalNote.trim() || undefined,
+          }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          approval_mode?: string;
+          sms?: { status?: string; error?: string; message?: string };
+        };
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to approve nurse application.');
+        }
+
+        const smsStatus = data.sms?.status || 'unknown';
+        if (smsStatus === 'failed') {
+          onNotify(
+            `Nurse application ${approveApp.application_reference} approved, but approval SMS failed (${data.sms?.error || 'check SasuSync settings'}).`,
+            'err'
+          );
+        } else {
+          onNotify(
+            `Nurse ${approveApp.applicant_name} approved. Approval SMS status: ${smsStatus} (no portal access link sent).`
+          );
+        }
+
+        setApproveApp(null);
+        setVerificationFile(null);
+        setApprovalNote('');
+        onRefresh();
+        return;
+      }
+
       let uploadedPath: string | null = existingMeta?.verification_form_path || null;
       let uploadedName: string | null = existingMeta?.verification_form_name || null;
 
@@ -491,6 +531,7 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
         method: 'POST',
         body: JSON.stringify({
           application_id: approveApp.id,
+          approval_mode: 'verification_link',
           verification_form_path: uploadedPath,
           verification_form_name: uploadedName,
           approval_note: approvalNote.trim() || undefined,
@@ -719,6 +760,9 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
         applications.map((app) => {
           const parsedDocs = parseRecruitmentDocuments(app.supporting_document_path);
           const verification = parsedDocs.verification;
+          const nursePacket = parsedDocs.nurse_packet;
+          const isNurseApp = app.profession === 'nurse';
+          const isNursePacketSigned = nursePacket?.status === 'signed';
           const isApproved = app.status === 'accepted' || app.status === 'verified';
           const isVerified = verification?.status === 'verified';
 
@@ -748,7 +792,17 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                   {app.application_reference} · {app.applicant_name} ({app.profession})
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  {isVerified ? (
+                  {isNurseApp && isNursePacketSigned ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                      <Fingerprint className="h-3.5 w-3.5" />
+                      Nursing Packet Signed
+                    </span>
+                  ) : isNurseApp ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                      <FileText className="h-3.5 w-3.5" />
+                      Awaiting Nurse Sign-Off
+                    </span>
+                  ) : isVerified ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       <Fingerprint className="h-3.5 w-3.5" />
                       Fingerprint Verified
@@ -767,6 +821,57 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                 Phone: {app.phone} · Email: {app.email || '—'} · Qualifications: {app.qualifications}
               </p>
               <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
+
+              {isNurseApp && isNursePacketSigned && nursePacket && (
+                <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-4 flex flex-col sm:flex-row gap-4 items-start">
+                  {nursePacket.fingerprint_data_url && (
+                    <div className="shrink-0 overflow-hidden rounded-lg border border-[#079D8B]/50 bg-white p-1">
+                      <img
+                        src={nursePacket.fingerprint_data_url}
+                        alt={`Thumbprint for ${app.applicant_name}`}
+                        className="h-24 w-20 object-contain"
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5 text-xs text-slate-700 min-w-0 flex-1">
+                    <p className="font-bold text-[#092E69]">
+                      Nursing Department Compliance Packet · {nursePacket.packet_reference}
+                    </p>
+                    <p>
+                      Signed on {nursePacket.signed_at ? formatGhanaDateTime(nursePacket.signed_at) : '—'}{' '}
+                      · Finger: <strong>{nursePacket.finger_label || 'Recorded'}</strong> · Confirmed Name:{' '}
+                      <strong>{nursePacket.full_name_confirmed || app.applicant_name}</strong>
+                    </p>
+                    {(nursePacket.nmc_pin || nursePacket.ghana_card_number) && (
+                      <p>
+                        {nursePacket.nmc_pin ? `NMC PIN: ${nursePacket.nmc_pin}` : ''}
+                        {nursePacket.nmc_pin && nursePacket.ghana_card_number ? ' · ' : ''}
+                        {nursePacket.ghana_card_number ? `Ghana Card: ${nursePacket.ghana_card_number}` : ''}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {NURSE_OFFICIAL_DOCUMENTS.map((doc) => (
+                        <a
+                          key={doc.key}
+                          href={doc.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#079D8B]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#057D6E] hover:bg-emerald-50"
+                        >
+                          <Check className="h-3 w-3" />
+                          <span>{doc.shortTitle}</span>
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      ))}
+                    </div>
+                    {nursePacket.fingerprint_digest && (
+                      <p className="font-mono text-[10px] text-slate-500 break-all pt-1">
+                        SHA-256: {nursePacket.fingerprint_digest}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {isVerified && verification?.verified_at && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900 space-y-1">
@@ -824,6 +929,18 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
 
               {app.status !== 'rejected' && (
                 <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                  {isNurseApp && isNursePacketSigned && nursePacket && (
+                    <DownloadNursePacketButton
+                      applicationReference={app.application_reference}
+                      applicantName={app.applicant_name}
+                      phone={app.phone}
+                      email={app.email}
+                      qualifications={app.qualifications}
+                      packet={nursePacket}
+                      companyName={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}
+                      managerName={companySettings?.manager_name || 'Francis Elikem Kosi Mawusi'}
+                    />
+                  )}
                   {!isApproved ? (
                     <>
                       <button
@@ -832,7 +949,7 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>Approve &amp; Send SMS Link</span>
+                        <span>{isNurseApp ? 'Approve Nurse & Send SMS' : 'Approve & Send SMS Link'}</span>
                       </button>
                       <button
                         type="button"
@@ -860,14 +977,16 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                           <span>Download Verified PDF</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => openApproveModal(app)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/60 bg-white px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F2FBF9] transition-colors cursor-pointer"
-                      >
-                        <Upload className="h-3.5 w-3.5 text-[#079D8B]" />
-                        <span>Update Form &amp; Resend SMS</span>
-                      </button>
+                      {!isNurseApp && (
+                        <button
+                          type="button"
+                          onClick={() => openApproveModal(app)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B]/60 bg-white px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F2FBF9] transition-colors cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5 text-[#079D8B]" />
+                          <span>Update Form &amp; Resend SMS</span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -891,7 +1010,9 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 id="approve-rec-title" className="text-base font-bold text-[#092E69]">
-                  Approve &amp; Send Verification SMS Link
+                  {approveApp.profession === 'nurse'
+                    ? 'Approve Nurse Application (Approval SMS Only)'
+                    : 'Approve & Send Verification SMS Link'}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-600">
                   {approveApp.applicant_name} ({approveApp.application_reference}) · SMS to{' '}
@@ -909,66 +1030,79 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
               </button>
             </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="admin-verification-form-input"
-                className="block text-xs font-semibold text-[#092E69]"
-              >
-                Verification Form to Display to Applicant *
-              </label>
-              <label
-                htmlFor="admin-verification-form-input"
-                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#079D8B]/50 bg-[#F2FBF9]/70 px-4 py-5 text-center cursor-pointer hover:bg-[#EAF8F5] transition-colors"
-              >
-                <Upload className="h-5 w-5 text-[#079D8B]" />
-                {verificationFile ? (
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-[#092E69]">{verificationFile.name}</p>
-                    <p className="text-[11px] text-slate-600">
-                      {formatFileSize(verificationFile.size)} · Ready to upload on approval
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-[#092E69]">
-                      {parseRecruitmentDocuments(approveApp.supporting_document_path).verification
-                        ?.verification_form_path
-                        ? 'Choose a new file to replace existing verification form'
-                        : 'Click to upload verification form'}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      PDF, Word (.doc, .docx), JPG, or PNG · Max 20 MB
-                    </p>
-                  </div>
-                )}
-                <input
-                  id="admin-verification-form-input"
-                  type="file"
-                  accept={VERIFICATION_FORM_ACCEPT}
-                  disabled={approving}
-                  onChange={(e) => handleSelectVerificationForm(e.target.files?.[0] || null)}
-                  className="sr-only"
-                />
-              </label>
-              {verificationFileError && (
-                <p role="alert" className="text-xs font-medium text-red-700">
-                  {verificationFileError}
+            {approveApp.profession === 'nurse' ? (
+              <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-4 space-y-2 text-xs text-slate-700">
+                <p className="font-bold text-[#092E69]">No Portal Access Link Sent</p>
+                <p className="leading-relaxed">
+                  Approving this nursing application will send an{' '}
+                  <strong>approval confirmation SMS</strong> to{' '}
+                  <strong>{approveApp.phone}</strong> letting them know their recruitment
+                  application has been approved and management will contact them with next steps.
+                  Portal access will not be granted yet.
                 </p>
-              )}
-              {!verificationFile &&
-                parseRecruitmentDocuments(approveApp.supporting_document_path).verification
-                  ?.verification_form_name && (
-                  <p className="text-[11px] text-slate-600">
-                    Current form on file:{' '}
-                    <strong>
-                      {
-                        parseRecruitmentDocuments(approveApp.supporting_document_path).verification
-                          ?.verification_form_name
-                      }
-                    </strong>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label
+                  htmlFor="admin-verification-form-input"
+                  className="block text-xs font-semibold text-[#092E69]"
+                >
+                  Verification Form to Display to Applicant *
+                </label>
+                <label
+                  htmlFor="admin-verification-form-input"
+                  className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#079D8B]/50 bg-[#F2FBF9]/70 px-4 py-5 text-center cursor-pointer hover:bg-[#EAF8F5] transition-colors"
+                >
+                  <Upload className="h-5 w-5 text-[#079D8B]" />
+                  {verificationFile ? (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-[#092E69]">{verificationFile.name}</p>
+                      <p className="text-[11px] text-slate-600">
+                        {formatFileSize(verificationFile.size)} · Ready to upload on approval
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-[#092E69]">
+                        {parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                          ?.verification_form_path
+                          ? 'Choose a new file to replace existing verification form'
+                          : 'Click to upload verification form'}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        PDF, Word (.doc, .docx), JPG, or PNG · Max 20 MB
+                      </p>
+                    </div>
+                  )}
+                  <input
+                    id="admin-verification-form-input"
+                    type="file"
+                    accept={VERIFICATION_FORM_ACCEPT}
+                    disabled={approving}
+                    onChange={(e) => handleSelectVerificationForm(e.target.files?.[0] || null)}
+                    className="sr-only"
+                  />
+                </label>
+                {verificationFileError && (
+                  <p role="alert" className="text-xs font-medium text-red-700">
+                    {verificationFileError}
                   </p>
                 )}
-            </div>
+                {!verificationFile &&
+                  parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                    ?.verification_form_name && (
+                    <p className="text-[11px] text-slate-600">
+                      Current form on file:{' '}
+                      <strong>
+                        {
+                          parseRecruitmentDocuments(approveApp.supporting_document_path).verification
+                            ?.verification_form_name
+                        }
+                      </strong>
+                    </p>
+                  )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label
@@ -981,18 +1115,26 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                 id="admin-approval-note"
                 rows={3}
                 disabled={approving}
-                placeholder="Instructions shown on the applicant verification page and printable PDF certificate..."
+                placeholder="Internal or approval note recorded with this decision..."
                 value={approvalNote}
                 onChange={(e) => setApprovalNote(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#079D8B] focus:outline-none focus:ring-2 focus:ring-[#079D8B]/20"
               />
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-3 text-[11px] text-slate-600">
-              Upon clicking <strong>Approve &amp; Send SMS</strong>, a single-use 7-day private link
-              will be texted to <strong>{approveApp.phone}</strong> via SasuSync so the applicant
-              can view this form, complete on-screen fingerprinting, and download their verified PDF.
-            </div>
+            {approveApp.profession === 'nurse' && verificationFileError && (
+              <p role="alert" className="text-xs font-medium text-red-700">
+                {verificationFileError}
+              </p>
+            )}
+
+            {approveApp.profession !== 'nurse' && (
+              <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-3 text-[11px] text-slate-600">
+                Upon clicking <strong>Approve &amp; Send SMS</strong>, a single-use 7-day private link
+                will be texted to <strong>{approveApp.phone}</strong> via SasuSync so the applicant
+                can view this form, complete on-screen fingerprinting, and download their verified PDF.
+              </div>
+            )}
 
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button
@@ -1016,7 +1158,11 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                 ) : (
                   <>
                     <Send className="h-3.5 w-3.5" />
-                    <span>Approve &amp; Send SMS</span>
+                    <span>
+                      {approveApp.profession === 'nurse'
+                        ? 'Approve Nurse & Send Approval SMS'
+                        : 'Approve & Send SMS'}
+                    </span>
                   </>
                 )}
               </button>

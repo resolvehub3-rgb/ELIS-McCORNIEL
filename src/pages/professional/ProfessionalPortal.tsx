@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
+import { NurseOnboardingPacket } from '../../components/NurseOnboardingPacket';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import type {
@@ -289,6 +290,9 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
       badgeCount: completions.filter((c) => c.status === 'returned').length,
     },
     { id: 'payouts', label: 'Compensation', icon: Wallet },
+    ...(profession === 'nurse'
+      ? [{ id: 'nursing-docs', label: 'Nursing Documents', icon: FileText }]
+      : []),
   ];
 
   return (
@@ -636,6 +640,10 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
                 </table>
               )}
             </div>
+          )}
+
+          {activeTab === 'nursing-docs' && profession === 'nurse' && (
+            <NurseOnboardingPacket mode="portal" applicantName={staffProfile?.full_name} />
           )}
         </div>
       )}

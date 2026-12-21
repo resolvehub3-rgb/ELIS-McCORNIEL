@@ -24,6 +24,12 @@ import {
   type RecruitmentVerificationMeta,
 } from '../utils/recruitmentDocs.js';
 import {
+  areAllNurseDocsAcknowledged,
+  buildAdminNurseSubmittedSmsMessage,
+  buildNurseApprovedNoPortalSmsMessage,
+  type NurseComplianceMeta,
+} from '../utils/nurseOnboardingDocs.js';
+import {
   buildRobotsTxt,
   buildSitemapXml,
   resolveBaseUrl,
@@ -700,10 +706,28 @@ export function createApiApp(): Express {
       });
     }
 
+    const isNurse = body.profession === 'nurse';
+    let nursePacketToken: string | null = null;
+    let initialNursePacket: NurseComplianceMeta | null = null;
+    if (isNurse) {
+      nursePacketToken = crypto.randomBytes(24).toString('hex');
+      initialNursePacket = {
+        status: 'awaiting_signoff',
+        token_hash: sha256Hex(nursePacketToken),
+        token_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        acknowledged_docs: {
+          code_of_conduct: false,
+          mou_undertaking: false,
+          individual_care_plan: false,
+        },
+      };
+    }
+
     const safeDocumentPath = serializeRecruitmentDocuments({
       cv: cvVal,
       licence: licenceVal,
       passport: passportVal,
+      nurse_packet: initialNursePacket,
     });
 
     const appRef = generateReferenceCode('EMC-REC');
@@ -744,12 +768,223 @@ export function createApiApp(): Express {
         event_name: 'new_recruitment_application',
         category: 'Recruitment',
         title: `New Recruitment Application (${appRef})`,
-        message: `${body.applicant_name.trim()} applied for ${body.profession}.`,
+        message: isNurse
+          ? `${body.applicant_name.trim()} applied for Nursing and is now reviewing/signing the 3 Nursing Department documents.`
+          : `${body.applicant_name.trim()} applied for ${body.profession}.`,
         deep_link: '/admin/recruitment',
       });
     }
 
-    return res.status(201).json({ application_reference: appRef, record: insertedRecord });
+    return res.status(201).json({
+      application_reference: appRef,
+      profession: body.profession,
+      nurse_packet_token: nursePacketToken,
+      record: insertedRecord,
+    });
+  });
+
+  // Public Token-Gated Endpoint: Submit thumbprint-signed Nursing Department compliance packet
+  app.post('/api/public/recruitment/nurse-packet', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({
+        error: 'Supabase service-role credentials are not configured.',
+      });
+    }
+
+    const body = req.body as {
+      application_reference?: string;
+      nurse_packet_token?: string;
+      acknowledged_docs?: {
+        code_of_conduct?: boolean;
+        mou_undertaking?: boolean;
+        individual_care_plan?: boolean;
+      };
+      full_name_confirmed?: string;
+      nmc_pin?: string | null;
+      ghana_card_number?: string | null;
+      finger_label?: string;
+      fingerprint_data_url?: string;
+      thumbprint_metrics?: NurseComplianceMeta['thumbprint_metrics'];
+    };
+
+    const appRef = typeof body.application_reference === 'string' ? body.application_reference.trim() : '';
+    const rawToken = typeof body.nurse_packet_token === 'string' ? body.nurse_packet_token.trim() : '';
+    if (!appRef || !rawToken || rawToken.length < 24) {
+      return res.status(400).json({ error: 'Valid application reference and sign-off token are required.' });
+    }
+
+    if (!areAllNurseDocsAcknowledged(body.acknowledged_docs)) {
+      return res.status(400).json({
+        error: 'You must read and accept all 3 official Nursing Department documents before signing.',
+      });
+    }
+
+    const fullNameConfirmed =
+      typeof body.full_name_confirmed === 'string' ? body.full_name_confirmed.trim() : '';
+    if (fullNameConfirmed.length < 2) {
+      return res.status(400).json({ error: 'Please confirm your full name before submitting.' });
+    }
+
+    const fingerLabel = typeof body.finger_label === 'string' ? body.finger_label.trim() : '';
+    if (!(FINGER_OPTIONS as readonly string[]).includes(fingerLabel)) {
+      return res.status(400).json({ error: 'Please select a valid finger or thumb for sign-off.' });
+    }
+
+    if (!isSafePngDataUrl(body.fingerprint_data_url)) {
+      return res.status(400).json({ error: 'Please complete thumbprint capture before submitting.' });
+    }
+
+    const { data: appRow, error: fetchErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .select('*')
+      .eq('application_reference', appRef)
+      .maybeSingle();
+
+    if (fetchErr || !appRow) {
+      return res.status(404).json({ error: 'Recruitment application not found.' });
+    }
+
+    if (appRow.profession !== 'nurse') {
+      return res.status(400).json({ error: 'This compliance packet is strictly for Nursing applicants.' });
+    }
+
+    const parsedDocs = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+    const existingPacket = parsedDocs.nurse_packet;
+    if (!existingPacket?.token_hash) {
+      return res.status(403).json({ error: 'Invalid or missing sign-off session token.' });
+    }
+
+    const candidateHash = sha256Hex(rawToken);
+    if (!safeHexEqual(existingPacket.token_hash, candidateHash)) {
+      return res.status(403).json({ error: 'Sign-off token does not match this application.' });
+    }
+
+    if (
+      existingPacket.token_expires_at &&
+      new Date(existingPacket.token_expires_at).getTime() < Date.now()
+    ) {
+      return res.status(410).json({ error: 'This sign-off session has expired. Please contact management.' });
+    }
+
+    const signedAt = new Date().toISOString();
+    const packetRef = generateReferenceCode('EMC-NUR');
+    const fingerprintDigest = sha256Hex(
+      JSON.stringify({
+        application_reference: appRef,
+        packet_reference: packetRef,
+        full_name_confirmed: fullNameConfirmed,
+        acknowledged_docs: {
+          code_of_conduct: true,
+          mou_undertaking: true,
+          individual_care_plan: true,
+        },
+        nmc_pin: body.nmc_pin?.trim() || null,
+        ghana_card_number: body.ghana_card_number?.trim() || null,
+        finger_label: fingerLabel,
+        signed_at: signedAt,
+        fingerprint_data_url: body.fingerprint_data_url,
+      })
+    );
+
+    const signedPacket: NurseComplianceMeta = {
+      status: 'signed',
+      packet_reference: packetRef,
+      acknowledged_docs: {
+        code_of_conduct: true,
+        mou_undertaking: true,
+        individual_care_plan: true,
+      },
+      full_name_confirmed: fullNameConfirmed.slice(0, 160),
+      nmc_pin: body.nmc_pin?.trim().slice(0, 80) || null,
+      ghana_card_number: body.ghana_card_number?.trim().slice(0, 60) || null,
+      finger_label: fingerLabel,
+      fingerprint_digest: fingerprintDigest,
+      fingerprint_data_url: body.fingerprint_data_url,
+      thumbprint_metrics: body.thumbprint_metrics || null,
+      signed_at: signedAt,
+    };
+
+    // Notify Admin / Owner via SMS so they can review and confirm the nurse
+    const [{ data: settings }, { data: adminProfiles }] = await Promise.all([
+      supabaseAdmin.from('company_settings').select('phone_primary, phone_secondary').limit(1).maybeSingle(),
+      supabaseAdmin
+        .from('profiles')
+        .select('id, phone, role')
+        .in('role', ['super_admin', 'admin'])
+        .eq('account_status', 'active'),
+    ]);
+
+    const adminPhones = new Set<string>();
+    if (settings?.phone_primary?.trim()) adminPhones.add(settings.phone_primary.trim());
+    if (settings?.phone_secondary?.trim()) adminPhones.add(settings.phone_secondary.trim());
+    for (const adm of adminProfiles || []) {
+      if (adm.phone?.trim()) adminPhones.add(adm.phone.trim());
+    }
+
+    let adminSmsSent = false;
+    const adminSmsMessage = buildAdminNurseSubmittedSmsMessage({
+      applicantName: String(appRow.applicant_name || fullNameConfirmed),
+      applicationReference: appRef,
+      phone: String(appRow.phone),
+      packetReference: packetRef,
+    });
+
+    for (const phone of adminPhones) {
+      const smsRes = await dispatchSasuSyncSms(supabaseAdmin, {
+        event_name: 'nurse_recruitment_packet_submitted',
+        recipient_type: 'admin',
+        recipient_reference: String(appRow.id),
+        phone_number: phone,
+        message_category: 'recruitment',
+        message_content: adminSmsMessage,
+        idempotency_key: `nurse_packet_admin_${appRow.id}_${phone.replace(/\D/g, '')}`,
+      });
+      if (smsRes.status === 'queued') {
+        adminSmsSent = true;
+      }
+    }
+
+    if (adminSmsSent) {
+      signedPacket.admin_sms_sent_at = new Date().toISOString();
+    }
+
+    const updatedSupportingDoc = serializeRecruitmentDocuments({
+      cv: parsedDocs.cv,
+      licence: parsedDocs.licence,
+      passport: parsedDocs.passport,
+      legacy: parsedDocs.legacy,
+      verification: parsedDocs.verification,
+      nurse_packet: signedPacket,
+    });
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .update({
+        supporting_document_path: updatedSupportingDoc,
+      })
+      .eq('id', appRow.id);
+
+    if (updateErr) {
+      return res.status(500).json({ error: updateErr.message });
+    }
+
+    await createInAppNotificationsForAdmins(supabaseAdmin, {
+      event_name: 'nurse_packet_signed',
+      category: 'Recruitment',
+      title: `Nurse Signed Compliance Packet (${appRef})`,
+      message: `${fullNameConfirmed} read and thumbprint-signed all 3 Nursing Department documents (${packetRef}). Open Admin Recruitment to review and approve.`,
+      deep_link: '/admin/recruitment',
+    });
+
+    return res.status(200).json({
+      status: 'signed',
+      packet_reference: packetRef,
+      signed_at: signedAt,
+      fingerprint_digest: fingerprintDigest,
+      admin_sms_sent: adminSmsSent,
+      packet: signedPacket,
+    });
   });
 
   function isMissingTableError(err: { code?: string; message?: string } | null | undefined): boolean {
@@ -835,6 +1070,7 @@ export function createApiApp(): Express {
       verification_form_path?: string | null;
       verification_form_name?: string | null;
       approval_note?: string | null;
+      approval_mode?: 'nurse_approval_only' | 'verification_link';
     };
 
     const appId = typeof body.application_id === 'string' ? body.application_id.trim() : '';
@@ -857,7 +1093,7 @@ export function createApiApp(): Express {
     const approvalNote =
       typeof body.approval_note === 'string' && body.approval_note.trim()
         ? body.approval_note.trim().slice(0, 600)
-        : 'Application approved. Please complete document verification and on-screen fingerprinting.';
+        : 'Application approved. Our management team will contact you with next steps.';
 
     const { data: appRow, error: fetchErr } = await supabaseAdmin
       .from('recruitment_applications')
@@ -870,6 +1106,77 @@ export function createApiApp(): Express {
     }
 
     const existingParsed = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+
+    // Nurse Department approval flow: sends approval SMS ONLY (no portal access link)
+    const isNurseApprovalOnly =
+      body.approval_mode === 'nurse_approval_only' ||
+      (appRow.profession === 'nurse' && !formPath && body.approval_mode !== 'verification_link');
+
+    if (isNurseApprovalOnly) {
+      const nowIso = new Date().toISOString();
+      const smsContent = buildNurseApprovedNoPortalSmsMessage({
+        applicantName: String(appRow.applicant_name || 'Nurse'),
+        applicationReference: String(appRow.application_reference),
+      });
+
+      const smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
+        event_name: 'nurse_recruitment_approved',
+        recipient_type: 'applicant',
+        recipient_reference: appId,
+        phone_number: String(appRow.phone),
+        message_category: 'recruitment',
+        message_content: smsContent,
+        idempotency_key: `nurse_approved_${appId}_${nowIso.slice(0, 10)}`,
+      });
+
+      const updatedNursePacket: NurseComplianceMeta = {
+        ...(existingParsed.nurse_packet || {}),
+        approval_sms_sent_at: smsResult?.status === 'queued' ? new Date().toISOString() : existingParsed.nurse_packet?.approval_sms_sent_at || null,
+      };
+
+      const updatedSupportingDoc = serializeRecruitmentDocuments({
+        cv: existingParsed.cv,
+        licence: existingParsed.licence,
+        passport: existingParsed.passport,
+        legacy: existingParsed.legacy,
+        verification: existingParsed.verification,
+        nurse_packet: updatedNursePacket,
+      });
+
+      const { error: updateNurseErr } = await supabaseAdmin
+        .from('recruitment_applications')
+        .update({
+          status: 'accepted',
+          decision_reason: approvalNote,
+          supporting_document_path: updatedSupportingDoc,
+          reviewed_by: caller.profile.id,
+          reviewed_at: nowIso,
+        })
+        .eq('id', appId);
+
+      if (updateNurseErr) {
+        return res.status(500).json({ error: updateNurseErr.message });
+      }
+
+      await supabaseAdmin.from('audit_logs').insert({
+        actor_profile_id: caller.profile.id,
+        actor_role: caller.profile.role,
+        action: 'nurse_recruitment_approved_no_portal_sms',
+        entity_type: 'recruitment_applications',
+        entity_id: appId,
+        details: {
+          sms_status: smsResult?.status || 'unknown',
+          portal_access_sent: false,
+        },
+      });
+
+      return res.json({
+        status: 'approved',
+        approval_mode: 'nurse_approval_only',
+        sms: smsResult,
+      });
+    }
+
     const effectiveFormPath = formPath || existingParsed.verification?.verification_form_path || null;
     const effectiveFormName = formName || existingParsed.verification?.verification_form_name || null;
 
@@ -903,6 +1210,7 @@ export function createApiApp(): Express {
       passport: existingParsed.passport,
       legacy: existingParsed.legacy,
       verification: embeddedVerification,
+      nurse_packet: existingParsed.nurse_packet,
     });
 
     const { error: updateAppErr } = await supabaseAdmin

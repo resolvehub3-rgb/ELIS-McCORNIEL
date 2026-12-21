@@ -290,9 +290,11 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
       badgeCount: completions.filter((c) => c.status === 'returned').length,
     },
     { id: 'payouts', label: 'Compensation', icon: Wallet },
-    ...(profession === 'nurse'
-      ? [{ id: 'nursing-docs', label: 'Nursing Documents', icon: FileText }]
-      : []),
+    {
+      id: 'nursing-docs',
+      label: profession === 'nurse' ? 'Nursing Documents' : 'Compliance Documents',
+      icon: FileText,
+    },
   ];
 
   return (
@@ -642,8 +644,12 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
             </div>
           )}
 
-          {activeTab === 'nursing-docs' && profession === 'nurse' && (
-            <NurseOnboardingPacket mode="portal" applicantName={staffProfile?.full_name} />
+          {activeTab === 'nursing-docs' && (
+            <NurseOnboardingPacket
+              mode="portal"
+              profession={profession}
+              applicantName={staffProfile?.full_name}
+            />
           )}
         </div>
       )}

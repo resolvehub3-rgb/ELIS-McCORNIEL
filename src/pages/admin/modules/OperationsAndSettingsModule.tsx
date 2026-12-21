@@ -39,7 +39,7 @@ import {
 } from '../../../utils/recruitmentDocs';
 import { downloadVerifiedDocumentsPdf } from '../../../utils/verifiedDocPdf';
 import { DownloadNursePacketButton } from '../../../components/NurseOnboardingPacket';
-import { NURSE_OFFICIAL_DOCUMENTS } from '../../../utils/nurseOnboardingDocs';
+import { getOnboardingDocsForProfession } from '../../../utils/nurseOnboardingDocs';
 
 interface RecruitmentAppRow {
   id: string;
@@ -792,10 +792,10 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                   {app.application_reference} · {app.applicant_name} ({app.profession})
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
-                  {isNurseApp && isNursePacketSigned ? (
+                  {isNursePacketSigned ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       <Fingerprint className="h-3.5 w-3.5" />
-                      Nursing Packet Signed
+                      {isNurseApp ? 'Nursing Packet Signed' : 'Compliance Packet Signed'}
                     </span>
                   ) : isNurseApp ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
@@ -822,7 +822,7 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
               </p>
               <p className="text-xs leading-relaxed text-slate-700">{app.experience_summary}</p>
 
-              {isNurseApp && isNursePacketSigned && nursePacket && (
+              {isNursePacketSigned && nursePacket && (
                 <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-4 flex flex-col sm:flex-row gap-4 items-start">
                   {nursePacket.fingerprint_data_url && (
                     <div className="shrink-0 overflow-hidden rounded-lg border border-[#079D8B]/50 bg-white p-1">
@@ -835,7 +835,9 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                   )}
                   <div className="space-y-1.5 text-xs text-slate-700 min-w-0 flex-1">
                     <p className="font-bold text-[#092E69]">
-                      Nursing Department Compliance Packet · {nursePacket.packet_reference}
+                      {isNurseApp
+                        ? `Nursing Department Compliance Packet · ${nursePacket.packet_reference}`
+                        : `Staff Compliance Packet · ${nursePacket.packet_reference}`}
                     </p>
                     <p>
                       Signed on {nursePacket.signed_at ? formatGhanaDateTime(nursePacket.signed_at) : '—'}{' '}
@@ -844,13 +846,15 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                     </p>
                     {(nursePacket.nmc_pin || nursePacket.ghana_card_number) && (
                       <p>
-                        {nursePacket.nmc_pin ? `NMC PIN: ${nursePacket.nmc_pin}` : ''}
+                        {nursePacket.nmc_pin
+                          ? `${isNurseApp ? 'NMC PIN' : 'Licence PIN'}: ${nursePacket.nmc_pin}`
+                          : ''}
                         {nursePacket.nmc_pin && nursePacket.ghana_card_number ? ' · ' : ''}
                         {nursePacket.ghana_card_number ? `Ghana Card: ${nursePacket.ghana_card_number}` : ''}
                       </p>
                     )}
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {NURSE_OFFICIAL_DOCUMENTS.map((doc) => (
+                      {getOnboardingDocsForProfession(app.profession).map((doc) => (
                         <a
                           key={doc.key}
                           href={doc.pdfUrl}
@@ -929,12 +933,13 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
 
               {app.status !== 'rejected' && (
                 <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
-                  {isNurseApp && isNursePacketSigned && nursePacket && (
+                  {isNursePacketSigned && nursePacket && (
                     <DownloadNursePacketButton
                       applicationReference={app.application_reference}
                       applicantName={app.applicant_name}
                       phone={app.phone}
                       email={app.email}
+                      profession={app.profession}
                       qualifications={app.qualifications}
                       packet={nursePacket}
                       companyName={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}

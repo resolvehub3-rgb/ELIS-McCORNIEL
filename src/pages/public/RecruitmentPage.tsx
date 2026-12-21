@@ -19,6 +19,10 @@ import {
   type NurseSignedPacketResult,
 } from '../../components/NurseOnboardingPacket';
 import {
+  formatProfessionLabel,
+  isRegisteredNurseProfession,
+} from '../../utils/nurseOnboardingDocs';
+import {
   RECRUITMENT_DOC_SPECS,
   getMissingRecruitmentDocs,
   serializeRecruitmentDocuments,
@@ -50,11 +54,13 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
     applicantName: string;
     phone: string;
     email: string;
+    profession: string;
     qualifications: string;
   } | null>(null);
   const [signedNursePacket, setSignedNursePacket] = useState<NurseSignedPacketResult | null>(null);
 
-  const isNurse = form.profession === 'nurse';
+  const isNurse = isRegisteredNurseProfession(form.profession);
+  const submittedIsNurse = isRegisteredNurseProfession(submittedNurseInfo?.profession ?? form.profession);
   const isUploadingAny =
     documents.cv.status === 'uploading' ||
     documents.licence.status === 'uploading' ||
@@ -120,12 +126,13 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
         setError(data.error || 'Failed to submit application.');
       } else {
         setAppRef(data.application_reference);
-        if (form.profession === 'nurse' && data.nurse_packet_token) {
+        if (data.nurse_packet_token) {
           setNursePacketToken(data.nurse_packet_token);
           setSubmittedNurseInfo({
             applicantName: form.applicant_name.trim(),
             phone: form.phone.trim(),
             email: form.email.trim(),
+            profession: data.profession || form.profession,
             qualifications: form.qualifications.trim(),
           });
         }
@@ -212,8 +219,9 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   <div className="flex items-start gap-2.5">
                     <ShieldCheck className="h-4 w-4 text-[#F3DB16] shrink-0 mt-0.5" />
                     <span>
-                      Nurses review &amp; thumbprint-sign the 3 official Nursing Department PDFs
-                      online immediately after submitting — no hardcopy needed
+                      Applicants review &amp; thumbprint-sign the Staff Codes of Conduct and MOU
+                      online immediately after submitting — with the Individual Care Plan added
+                      solely for Registered Nurses
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -253,16 +261,22 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
               </p>
               <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#092E69]">
                 {signedNursePacket
-                  ? 'Nursing Application & Signed Documents Submitted'
+                  ? submittedIsNurse
+                    ? 'Nursing Application & Signed Documents Submitted'
+                    : 'Application & Signed Compliance Documents Submitted'
                   : appRef && nursePacketToken && submittedNurseInfo
-                    ? 'Step 2: Review & Sign Nursing Department Documents'
+                    ? submittedIsNurse
+                      ? 'Step 2: Review & Sign Nursing Department Documents'
+                      : 'Step 2: Review & Sign Compliance Documents'
                     : 'Apply as a Healthcare Professional'}
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
                 {signedNursePacket
-                  ? 'Your nursing application and thumbprint-signed compliance packet have been delivered directly to management.'
+                  ? 'Your application and thumbprint-signed compliance packet have been delivered directly to management.'
                   : appRef && nursePacketToken && submittedNurseInfo
-                    ? 'Read all 3 official Nursing Department documents below, confirm each, and sign with your thumbprint.'
+                    ? submittedIsNurse
+                      ? 'Review all 3 documents — Staff Codes of Conduct, MOU & Undertaking, and your Registered Nurse Care Plan — then sign with your thumbprint.'
+                      : `Review both required documents for ${formatProfessionLabel(submittedNurseInfo.profession)} — Staff Codes of Conduct and MOU & Professional Undertaking — then sign with your thumbprint.`
                     : 'Submit your qualifications, registration PIN, and supporting CV or licence below for administrative credential verification.'}
               </p>
             </div>
@@ -271,7 +285,11 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
               <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-6 space-y-4">
                 <div className="flex items-center gap-2 text-[#057D6E] font-bold text-base">
                   <CheckCircle2 className="h-6 w-6 shrink-0" />
-                  <span>Nursing Packet Submitted via Portal</span>
+                  <span>
+                    {submittedIsNurse
+                      ? 'Nursing Packet Submitted via Portal'
+                      : 'Compliance Packet Submitted via Portal'}
+                  </span>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 rounded-lg border border-[#079D8B]/20 bg-white p-4 text-xs">
                   <div>
@@ -292,12 +310,24 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-700">
-                  All 3 official Nursing Department documents (<strong>Codes of Conduct</strong>,{' '}
-                  <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
-                  <strong>Individual Care Plan</strong>) and your verified thumbprint have been
-                  submitted directly to <strong className="text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>{' '}
-                  through the portal — <strong>no hardcopy submission is needed</strong>. Management
-                  has been notified to review your application. Once approved, you will receive an{' '}
+                  {submittedIsNurse ? (
+                    <>
+                      Your <strong>Staff Codes of Conduct</strong>,{' '}
+                      <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
+                      <strong>Registered Nurse Care Plan</strong> along with your verified
+                      thumbprint
+                    </>
+                  ) : (
+                    <>
+                      Your <strong>Staff Codes of Conduct</strong> and{' '}
+                      <strong>MOU &amp; Professional Undertaking</strong> along with your verified
+                      thumbprint
+                    </>
+                  )}{' '}
+                  have been submitted directly to{' '}
+                  <strong className="text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> through
+                  the portal — <strong>no hardcopy submission is needed</strong>. Management has
+                  been notified to review your application. Once approved, you will receive an{' '}
                   <strong>approval SMS</strong> confirming your application status.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -306,6 +336,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                     applicantName={submittedNurseInfo.applicantName}
                     phone={submittedNurseInfo.phone}
                     email={submittedNurseInfo.email || null}
+                    profession={submittedNurseInfo.profession}
                     qualifications={submittedNurseInfo.qualifications}
                     packet={signedNursePacket.packet}
                     label="Download Your Signed Copy (PDF)"
@@ -327,6 +358,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
             ) : appRef && nursePacketToken && submittedNurseInfo ? (
               <NurseOnboardingPacket
                 mode="sign"
+                profession={submittedNurseInfo.profession}
                 applicationReference={appRef}
                 nursePacketToken={nursePacketToken}
                 applicantName={submittedNurseInfo.applicantName}
@@ -437,14 +469,29 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   </div>
                 </div>
 
-                {isNurse && (
+                {isNurse ? (
                   <div className="flex items-start gap-2.5 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-3.5 text-xs text-slate-700">
                     <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      <strong className="text-[#092E69]">Nursing Department Step 2:</strong> Immediately
-                      after submitting this form, you will review the{' '}
-                      <strong>3 official Nursing Department PDFs</strong> (Codes of Conduct, MOU &amp;
-                      Professional Undertaking, and Individual Care Plan), complete your{' '}
+                      <strong className="text-[#092E69]">Step 2 (All 3 Nursing Documents):</strong>{' '}
+                      After you fill this form and click{' '}
+                      <strong>Continue to Nursing Documents &amp; Thumbprint Sign-Off</strong>, you
+                      will read all 3 documents (<strong>Staff Codes of Conduct</strong>,{' '}
+                      <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
+                      <strong>Home Care Service — Individual Care Plan</strong>), complete your{' '}
+                      <strong>thumbprint sign-off</strong> online, and submit directly through the
+                      portal — no hardcopy required.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-3.5 text-xs text-slate-700">
+                    <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      <strong className="text-[#092E69]">Step 2 (2 Required Documents):</strong>{' '}
+                      After you fill this form and click{' '}
+                      <strong>Continue to Compliance Documents &amp; Thumbprint Sign-Off</strong>,
+                      you will read both <strong>Staff Codes of Conduct</strong> and{' '}
+                      <strong>MOU &amp; Professional Undertaking</strong>, complete your{' '}
                       <strong>thumbprint sign-off</strong> online, and submit directly through the
                       portal — no hardcopy required.
                     </p>
@@ -539,7 +586,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                         ? 'Saving Application...'
                         : isNurse
                           ? 'Continue to Nursing Documents & Thumbprint Sign-Off'
-                          : 'Submit Recruitment Application & Wait for Admin Approval'}
+                          : 'Continue to Compliance Documents & Thumbprint Sign-Off'}
                   </button>
                 </div>
               </form>

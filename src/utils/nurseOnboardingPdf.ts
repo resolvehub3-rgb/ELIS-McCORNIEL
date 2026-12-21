@@ -2,13 +2,19 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatGhanaDateTime } from './healthcare';
 import { isSafePngDataUrl } from './recruitmentDocs';
-import { NURSE_OFFICIAL_DOCUMENTS, type NurseComplianceMeta } from './nurseOnboardingDocs';
+import {
+  formatProfessionLabel,
+  getOnboardingDocsForProfession,
+  isRegisteredNurseProfession,
+  type NurseComplianceMeta,
+} from './nurseOnboardingDocs';
 
 export interface NurseOnboardingPdfInput {
   applicationReference: string;
   applicantName: string;
   phone: string;
   email?: string | null;
+  profession?: string;
   qualifications: string;
   packet: NurseComplianceMeta;
   companyName?: string;
@@ -45,6 +51,9 @@ export async function generateNurseOnboardingPdf(
   const managerName = input.managerName?.trim() || 'Francis Elikem Kosi Mawusi';
   const packet = input.packet;
   const packetRef = packet.packet_reference || `EMC-NUR-${input.applicationReference}`;
+  const isNurse = isRegisteredNurseProfession(input.profession ?? 'nurse');
+  const roleLabel = formatProfessionLabel(input.profession ?? 'nurse');
+  const requiredDocs = getOnboardingDocsForProfession(input.profession ?? 'nurse');
 
   // Header band
   doc.setFillColor(9, 46, 105);
@@ -72,7 +81,13 @@ export async function generateNurseOnboardingPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(243, 219, 22);
-  doc.text('NURSING DEPARTMENT — COMPLIANCE & THUMBPRINT PACKET', textStartX, 58);
+  doc.text(
+    isNurse
+      ? 'NURSING DEPARTMENT — COMPLIANCE & THUMBPRINT PACKET'
+      : 'STAFF COMPLIANCE & THUMBPRINT PACKET',
+    textStartX,
+    58
+  );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
@@ -99,7 +114,7 @@ export async function generateNurseOnboardingPdf(
   doc.setTextColor(9, 46, 105);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('1. Nurse Applicant Details', margin, cursorY);
+  doc.text(`1. ${roleLabel} Applicant Details`, margin, cursorY);
   cursorY += 8;
 
   autoTable(doc, {
@@ -119,12 +134,13 @@ export async function generateNurseOnboardingPdf(
     },
     body: [
       ['Application Reference', input.applicationReference],
-      ['Nursing Packet Reference', packetRef],
-      ['Nurse Full Name', input.applicantName],
+      ['Compliance Packet Reference', packetRef],
+      ['Applicant Full Name', input.applicantName],
       ['Confirmed Signatory Name', packet.full_name_confirmed || input.applicantName],
+      ['Profession', roleLabel],
       ['Phone / Email', `${input.phone}${input.email ? ` · ${input.email}` : ''}`],
       ['Qualifications', input.qualifications],
-      ['NMC PIN', packet.nmc_pin || 'As stated in qualifications'],
+      [isNurse ? 'NMC PIN' : 'Registration / Licence PIN', packet.nmc_pin || 'As stated in qualifications'],
       ['Ghana Card Number', packet.ghana_card_number || 'Not provided'],
       ['Signed & Submitted At', packet.signed_at ? `${formatGhanaDateTime(packet.signed_at)} (Africa/Accra)` : '—'],
     ],
@@ -137,7 +153,13 @@ export async function generateNurseOnboardingPdf(
   doc.setTextColor(9, 46, 105);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('2. Official Nursing Department Documents Acknowledged', margin, cursorY);
+  doc.text(
+    isNurse
+      ? '2. Official Nursing Department Documents Acknowledged'
+      : '2. Official Staff Compliance Documents Acknowledged',
+    margin,
+    cursorY
+  );
   cursorY += 8;
 
   autoTable(doc, {
@@ -162,8 +184,8 @@ export async function generateNurseOnboardingPdf(
       0: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
       2: { cellWidth: 115, halign: 'center', fontStyle: 'bold', textColor: [5, 125, 110] },
     },
-    head: [['#', 'Official Nursing Document', 'Status']],
-    body: NURSE_OFFICIAL_DOCUMENTS.map((d) => {
+    head: [['#', isNurse ? 'Official Nursing Document' : 'Official Compliance Document', 'Status']],
+    body: requiredDocs.map((d) => {
       const acked = Boolean(packet.acknowledged_docs?.[d.key]);
       return [String(d.order), `${d.title} (${d.pageCount} pages)`, acked ? 'READ & ACCEPTED' : 'PENDING'];
     }),
@@ -176,7 +198,13 @@ export async function generateNurseOnboardingPdf(
   doc.setTextColor(9, 46, 105);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
-  doc.text('3. Summary of Binding Nursing Undertakings', margin, cursorY);
+  doc.text(
+    isNurse
+      ? '3. Summary of Binding Nursing Undertakings'
+      : '3. Summary of Binding Professional Undertakings',
+    margin,
+    cursorY
+  );
   cursorY += 13;
 
   doc.setFont('helvetica', 'normal');
@@ -185,7 +213,11 @@ export async function generateNurseOnboardingPdf(
   const commitments = [
     '• Staff Codes of Conduct: Minimum 6-month service commitment, strict punctuality, neutrality, no personal visitors, no phone use in client presence, mandatory online supervision meetings, health disclosure, 1-week resignation notice.',
     '• MOU & Professional Undertaking: Strict confidentiality & non-disclosure, NO monetary discussions/tips/gifts with client or family (report offers within 12 hours), 36-month post-assignment non-solicitation & loyalty clause.',
-    '• Individual Care Plan Standard: Follow prescribed vital signs (4-hourly), personal care, medication chart, nutrition, mobility (2-hourly), wound care, elimination, emotional support, safety & PPE protocols; incident reporting within 1 hour.',
+    ...(isNurse
+      ? [
+          '• Individual Care Plan Standard (Registered Nurse): Follow prescribed vital signs (4-hourly), personal care, medication chart, nutrition, mobility (2-hourly), wound care, elimination, emotional support, safety & PPE protocols; incident reporting within 1 hour.',
+        ]
+      : []),
   ];
   for (const line of commitments) {
     const wrapped = doc.splitTextToSize(line, pageWidth - margin * 2);
@@ -240,7 +272,7 @@ export async function generateNurseOnboardingPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.4);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Confirmed Nurse: ${packet.full_name_confirmed || input.applicantName}`, infoX, cursorY + 44);
+  doc.text(`Confirmed Signatory: ${packet.full_name_confirmed || input.applicantName}`, infoX, cursorY + 44);
   doc.text(
     `Timestamp: ${packet.signed_at ? `${formatGhanaDateTime(packet.signed_at)} (Africa/Accra)` : '—'}`,
     infoX,
@@ -292,7 +324,7 @@ export async function generateNurseOnboardingPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.6);
   doc.setTextColor(100, 116, 139);
-  doc.text('Assigned Nurse (Thumbprint Verified)', margin, sigY + 24);
+  doc.text(`${roleLabel} (Thumbprint Verified)`, margin, sigY + 24);
   doc.text(`Managing Director / HR · ${companyName}`, margin + colW + 40, sigY + 24);
 
   doc.setFontSize(7.2);
@@ -312,5 +344,10 @@ export async function downloadNurseOnboardingPdf(
 ): Promise<void> {
   const doc = await generateNurseOnboardingPdf(input);
   const safeRef = input.applicationReference.replace(/[^a-zA-Z0-9_-]/g, '_');
-  doc.save(`ELIS_McCORNIEL_Nurse_Compliance_${safeRef}.pdf`);
+  const isNurse = isRegisteredNurseProfession(input.profession ?? 'nurse');
+  doc.save(
+    isNurse
+      ? `ELIS_McCORNIEL_Nurse_Compliance_${safeRef}.pdf`
+      : `ELIS_McCORNIEL_Staff_Compliance_${safeRef}.pdf`
+  );
 }

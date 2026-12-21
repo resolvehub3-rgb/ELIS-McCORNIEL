@@ -27,6 +27,8 @@ import {
   areAllNurseDocsAcknowledged,
   buildAdminNurseSubmittedSmsMessage,
   buildNurseApprovedNoPortalSmsMessage,
+  formatProfessionLabel,
+  isRegisteredNurseProfession,
   type NurseComplianceMeta,
 } from '../utils/nurseOnboardingDocs.js';
 import {
@@ -706,22 +708,18 @@ export function createApiApp(): Express {
       });
     }
 
-    const isNurse = body.profession === 'nurse';
-    let nursePacketToken: string | null = null;
-    let initialNursePacket: NurseComplianceMeta | null = null;
-    if (isNurse) {
-      nursePacketToken = crypto.randomBytes(24).toString('hex');
-      initialNursePacket = {
-        status: 'awaiting_signoff',
-        token_hash: sha256Hex(nursePacketToken),
-        token_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-        acknowledged_docs: {
-          code_of_conduct: false,
-          mou_undertaking: false,
-          individual_care_plan: false,
-        },
-      };
-    }
+    const isNurse = isRegisteredNurseProfession(body.profession);
+    const nursePacketToken = crypto.randomBytes(24).toString('hex');
+    const initialNursePacket: NurseComplianceMeta = {
+      status: 'awaiting_signoff',
+      token_hash: sha256Hex(nursePacketToken),
+      token_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      acknowledged_docs: {
+        code_of_conduct: false,
+        mou_undertaking: false,
+        individual_care_plan: false,
+      },
+    };
 
     const safeDocumentPath = serializeRecruitmentDocuments({
       cv: cvVal,
@@ -769,8 +767,8 @@ export function createApiApp(): Express {
         category: 'Recruitment',
         title: `New Recruitment Application (${appRef})`,
         message: isNurse
-          ? `${body.applicant_name.trim()} applied for Nursing and is now reviewing/signing the 3 Nursing Department documents.`
-          : `${body.applicant_name.trim()} applied for ${body.profession}.`,
+          ? `${body.applicant_name.trim()} applied as a Registered Nurse and is now reviewing/signing the Codes of Conduct, MOU & Registered Nurse Care Plan.`
+          : `${body.applicant_name.trim()} applied as a ${formatProfessionLabel(body.profession)} and is now reviewing/signing the Staff Codes of Conduct & MOU.`,
         deep_link: '/admin/recruitment',
       });
     }
@@ -814,12 +812,6 @@ export function createApiApp(): Express {
       return res.status(400).json({ error: 'Valid application reference and sign-off token are required.' });
     }
 
-    if (!areAllNurseDocsAcknowledged(body.acknowledged_docs)) {
-      return res.status(400).json({
-        error: 'You must read and accept all 3 official Nursing Department documents before signing.',
-      });
-    }
-
     const fullNameConfirmed =
       typeof body.full_name_confirmed === 'string' ? body.full_name_confirmed.trim() : '';
     if (fullNameConfirmed.length < 2) {
@@ -845,8 +837,13 @@ export function createApiApp(): Express {
       return res.status(404).json({ error: 'Recruitment application not found.' });
     }
 
-    if (appRow.profession !== 'nurse') {
-      return res.status(400).json({ error: 'This compliance packet is strictly for Nursing applicants.' });
+    const isNurse = isRegisteredNurseProfession(String(appRow.profession || ''));
+    if (!areAllNurseDocsAcknowledged(body.acknowledged_docs, isNurse)) {
+      return res.status(400).json({
+        error: isNurse
+          ? 'You must read and accept the Staff Codes of Conduct, MOU & Professional Undertaking, and Registered Nurse Care Plan before signing.'
+          : 'You must read and accept both the Staff Codes of Conduct and MOU & Professional Undertaking before signing.',
+      });
     }
 
     const parsedDocs = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
@@ -877,7 +874,7 @@ export function createApiApp(): Express {
         acknowledged_docs: {
           code_of_conduct: true,
           mou_undertaking: true,
-          individual_care_plan: true,
+          individual_care_plan: isNurse,
         },
         nmc_pin: body.nmc_pin?.trim() || null,
         ghana_card_number: body.ghana_card_number?.trim() || null,
@@ -893,7 +890,7 @@ export function createApiApp(): Express {
       acknowledged_docs: {
         code_of_conduct: true,
         mou_undertaking: true,
-        individual_care_plan: true,
+        individual_care_plan: isNurse,
       },
       full_name_confirmed: fullNameConfirmed.slice(0, 160),
       nmc_pin: body.nmc_pin?.trim().slice(0, 80) || null,
@@ -928,6 +925,7 @@ export function createApiApp(): Express {
       applicationReference: appRef,
       phone: String(appRow.phone),
       packetReference: packetRef,
+      profession: String(appRow.profession || ''),
     });
 
     for (const phone of adminPhones) {
@@ -972,8 +970,12 @@ export function createApiApp(): Express {
     await createInAppNotificationsForAdmins(supabaseAdmin, {
       event_name: 'nurse_packet_signed',
       category: 'Recruitment',
-      title: `Nurse Signed Compliance Packet (${appRef})`,
-      message: `${fullNameConfirmed} read and thumbprint-signed all 3 Nursing Department documents (${packetRef}). Open Admin Recruitment to review and approve.`,
+      title: isNurse
+        ? `Nurse Signed Compliance Packet (${appRef})`
+        : `${formatProfessionLabel(String(appRow.profession || ''))} Signed Compliance Packet (${appRef})`,
+      message: isNurse
+        ? `${fullNameConfirmed} read and thumbprint-signed the Staff Codes of Conduct, MOU & Registered Nurse Care Plan (${packetRef}). Open Admin Recruitment to review and approve.`
+        : `${fullNameConfirmed} read and thumbprint-signed the Staff Codes of Conduct & MOU (${packetRef}). Open Admin Recruitment to review and approve.`,
       deep_link: '/admin/recruitment',
     });
 

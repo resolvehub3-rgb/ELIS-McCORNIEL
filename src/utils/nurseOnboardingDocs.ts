@@ -232,11 +232,44 @@ export const NURSE_OFFICIAL_DOCUMENTS: readonly NurseOfficialDocument[] = [
   },
 ] as const;
 
+export const NURSING_DEPARTMENT_STEP2_DOCS: readonly NurseOfficialDocument[] =
+  NURSE_OFFICIAL_DOCUMENTS.filter((doc) => doc.key !== 'individual_care_plan');
+
+export const REGISTERED_NURSE_CARE_PLAN_DOC: NurseOfficialDocument =
+  NURSE_OFFICIAL_DOCUMENTS.find((doc) => doc.key === 'individual_care_plan')!;
+
 export const ALL_NURSE_DOC_KEYS: readonly NurseDocKey[] = [
   'code_of_conduct',
   'mou_undertaking',
   'individual_care_plan',
 ] as const;
+
+export function isRegisteredNurseProfession(profession: string | null | undefined): boolean {
+  return String(profession || '').trim().toLowerCase() === 'nurse';
+}
+
+export function getOnboardingDocsForProfession(
+  profession: string | null | undefined
+): readonly NurseOfficialDocument[] {
+  return isRegisteredNurseProfession(profession)
+    ? NURSE_OFFICIAL_DOCUMENTS
+    : NURSING_DEPARTMENT_STEP2_DOCS;
+}
+
+export function formatProfessionLabel(profession: string | null | undefined): string {
+  switch (String(profession || '').trim().toLowerCase()) {
+    case 'nurse':
+      return 'Registered Nurse';
+    case 'doctor':
+      return 'Medical Doctor';
+    case 'physiotherapist':
+      return 'Physiotherapist';
+    case 'dietician':
+      return 'Clinical Dietician';
+    default:
+      return 'Healthcare Professional';
+  }
+}
 
 export interface NurseComplianceMeta {
   status?: 'awaiting_signoff' | 'signed';
@@ -275,8 +308,14 @@ export function buildAdminNurseSubmittedSmsMessage(params: {
   applicationReference: string;
   phone: string;
   packetReference: string;
+  profession?: string;
 }): string {
-  return `ELIS-McCORNIEL CONSULT LTD: New NURSE recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). All 3 nursing documents & thumbprint signed (${params.packetReference}). Please open the Admin Portal to review and confirm.`;
+  const isNurse = isRegisteredNurseProfession(params.profession ?? 'nurse');
+  const roleLabel = formatProfessionLabel(params.profession ?? 'nurse').toUpperCase();
+  const docsText = isNurse
+    ? 'Codes of Conduct, MOU & Registered Nurse Care Plan'
+    : 'Staff Codes of Conduct & MOU';
+  return `ELIS-McCORNIEL CONSULT LTD: New ${roleLabel} recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). ${docsText} signed with thumbprint (${params.packetReference}). Please open the Admin Portal to review and confirm.`;
 }
 
 export function buildNurseApprovedNoPortalSmsMessage(params: {
@@ -292,8 +331,10 @@ export function areAllNurseDocsAcknowledged(
     code_of_conduct?: boolean;
     mou_undertaking?: boolean;
     individual_care_plan?: boolean;
-  } | null | undefined
+  } | null | undefined,
+  includeCarePlan = true
 ): boolean {
   if (!acked) return false;
-  return Boolean(acked.code_of_conduct && acked.mou_undertaking && acked.individual_care_plan);
+  if (!acked.code_of_conduct || !acked.mou_undertaking) return false;
+  return includeCarePlan ? Boolean(acked.individual_care_plan) : true;
 }

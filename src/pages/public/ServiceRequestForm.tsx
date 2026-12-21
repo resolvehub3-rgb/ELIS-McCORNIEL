@@ -254,8 +254,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             <p className="text-xs leading-relaxed text-slate-600">
               Please wait for admin approval. Once our management team approves your request, you
               will receive an SMS containing a verification link requiring fingerprint confirmation
-              as proof—after which you will print the hardcopy of the verified documents and submit
-              them to <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
+              as proof—after which it will automatically be submitted to{' '}
+              <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
             </p>
             <button
               type="button"
@@ -570,8 +570,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                   confirmation through your authorised Family Portal. When approved by administration, you
                   will receive an{' '}
                   <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
-                  proof that requires fingerprinting; you will then need to print the hardcopy of the
-                  verified documents and submit them to{' '}
+                  proof that requires fingerprinting; it will automatically be submitted to{' '}
                   <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
                 </p>
               </div>

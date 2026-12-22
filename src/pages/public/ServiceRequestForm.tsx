@@ -11,6 +11,7 @@ import {
 import { ServiceRequestTermsSection } from '../../components/ServiceRequestTermsSection';
 import {
   EMPTY_SERVICE_REQUEST_TERMS,
+  serviceRequiresTermsAndConditions,
   validateServiceRequestTerms,
   type ServiceRequestTermsRecord,
   type ServiceRequestTermsSelection,
@@ -58,6 +59,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [submittedTerms, setSubmittedTerms] = useState<ServiceRequestTermsRecord | null>(null);
+  const requiresTerms = serviceRequiresTermsAndConditions(form.general_service_required);
 
   const scrollToFormTop = () => {
     window.requestAnimationFrame(() => {
@@ -75,17 +77,20 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
   };
 
   const validateBookingDetails = (): { ok: true } | { ok: false; error: string; fieldId: string } => {
+    const suffix = requiresTerms
+      ? 'before continuing to Terms & Conditions.'
+      : 'before submitting your request.';
     if (!form.requester_name.trim()) {
       return {
         ok: false,
-        error: 'Please enter the requester full name before continuing to Terms & Conditions.',
+        error: `Please enter the requester full name ${suffix}`,
         fieldId: 'req-name',
       };
     }
     if (!form.requester_phone.trim()) {
       return {
         ok: false,
-        error: 'Please enter a contact phone number before continuing to Terms & Conditions.',
+        error: `Please enter a contact phone number ${suffix}`,
         fieldId: 'req-phone',
       };
     }
@@ -100,7 +105,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
     if (!form.patient_name.trim()) {
       return {
         ok: false,
-        error: 'Please enter the patient name before continuing to Terms & Conditions.',
+        error: `Please enter the patient name ${suffix}`,
         fieldId: 'patient-name',
       };
     }
@@ -114,7 +119,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
     if (!form.patient_location.trim()) {
       return {
         ok: false,
-        error: 'Please enter the patient location or area before continuing to Terms & Conditions.',
+        error: `Please enter the patient location or area ${suffix}`,
         fieldId: 'req-location',
       };
     }
@@ -144,6 +149,9 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
     value: (typeof INITIAL_FORM_STATE)[K]
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === 'general_service_required' && !serviceRequiresTermsAndConditions(String(value))) {
+      setStep(1);
+    }
     if (error) setError(null);
   };
 
@@ -155,8 +163,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Pressing Enter inside Section 1 advances cleanly to Section 2 instead of submitting early
-    if (step === 1) {
+    // For Home Nursing Care, pressing Enter inside Section 1 advances cleanly to Section 2
+    if (requiresTerms && step === 1) {
       handleContinueToTerms();
       return;
     }
@@ -165,17 +173,21 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
 
     const detailsCheck = validateBookingDetails();
     if (!detailsCheck.ok) {
-      setStep(1);
+      if (requiresTerms) setStep(1);
       setError(detailsCheck.error);
       focusFieldById(detailsCheck.fieldId);
       return;
     }
 
-    const termsValidation = validateServiceRequestTerms(terms);
-    if (!termsValidation.ok) {
-      setError(termsValidation.error);
-      scrollToFormTop();
-      return;
+    let termsRecord: ServiceRequestTermsRecord | null = null;
+    if (requiresTerms) {
+      const termsValidation = validateServiceRequestTerms(terms);
+      if (!termsValidation.ok) {
+        setError(termsValidation.error);
+        scrollToFormTop();
+        return;
+      }
+      termsRecord = termsValidation.record;
     }
 
     if (!form.privacy_consent_accepted) {
@@ -190,7 +202,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
-          terms_and_conditions: termsValidation.record,
+          terms_and_conditions: termsRecord,
         }),
       });
       const data = await res.json();
@@ -198,7 +210,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
         setError(data.error || 'Unable to submit request. Please review your entries.');
       } else {
         setSubmittedRef(data.request_reference);
-        setSubmittedTerms(termsValidation.record);
+        setSubmittedTerms(termsRecord);
         onSuccess?.(data.request_reference);
         scrollToFormTop();
       }
@@ -277,66 +289,97 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
     );
   }
 
+  const privacyNoticeBlock = (
+    <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
+      <div className="flex items-start gap-2.5 text-xs text-slate-600">
+        <ShieldCheck className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong>Privacy Notice:</strong> This public request captures initial coordination details
+          only. Detailed clinical history and medical documents are collected securely after service
+          confirmation through your authorised Family Portal. When approved by administration, you
+          will receive an{' '}
+          <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
+          proof that requires fingerprinting; it will automatically be submitted to{' '}
+          <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
+        </p>
+      </div>
+      <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={form.privacy_consent_accepted}
+          onChange={(e) => handleFieldChange('privacy_consent_accepted', e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#079D8B]"
+        />
+        <span>
+          I consent to <strong className="font-extrabold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> reviewing this initial request and contacting me to
+          coordinate healthcare services.
+        </span>
+      </label>
+    </div>
+  );
+
   return (
     <div ref={formTopRef} className="scroll-mt-24 space-y-5">
-      {/* Two-section progress indicator */}
-      <nav aria-label="Service request steps" className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={handleBackToDetails}
-          aria-current={step === 1 ? 'step' : undefined}
-          className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
-            step === 1
-              ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
-              : 'border-[#057D6E]/35 bg-[#F3F7FA] text-[#092E69] hover:border-[#057D6E]/70'
-          }`}
-        >
-          <span
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-              step === 2 ? 'bg-[#057D6E] text-white' : 'bg-[#092E69] text-white'
+      {/* Two-section progress indicator (Home Nursing Care only) */}
+      {requiresTerms && (
+        <nav aria-label="Service request steps" className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleBackToDetails}
+            aria-current={step === 1 ? 'step' : undefined}
+            className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
+              step === 1
+                ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
+                : 'border-[#057D6E]/35 bg-[#F3F7FA] text-[#092E69] hover:border-[#057D6E]/70'
             }`}
           >
-            {step === 2 ? <Check className="h-3.5 w-3.5 stroke-[2.75]" /> : '1'}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#057D6E]">
-              Section 1
-            </span>
-            <span className="block truncate text-xs font-bold">Booking Details</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (step === 1) handleContinueToTerms();
-          }}
-          aria-current={step === 2 ? 'step' : undefined}
-          className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
-            step === 2
-              ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
-              : 'border-slate-300 bg-white text-slate-700 hover:border-[#057D6E]/60 hover:bg-[#F3F7FA]'
-          }`}
-        >
-          <span
-            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-              step === 2 ? 'bg-[#092E69] text-white' : 'bg-slate-200 text-slate-700'
-            }`}
-          >
-            2
-          </span>
-          <span className="min-w-0">
             <span
-              className={`block text-[10px] font-semibold uppercase tracking-wide ${
-                step === 2 ? 'text-[#057D6E]' : 'text-slate-600'
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                step === 2 ? 'bg-[#057D6E] text-white' : 'bg-[#092E69] text-white'
               }`}
             >
-              Section 2
+              {step === 2 ? <Check className="h-3.5 w-3.5 stroke-[2.75]" /> : '1'}
             </span>
-            <span className="block truncate text-xs font-bold">Terms &amp; Conditions</span>
-          </span>
-        </button>
-      </nav>
+            <span className="min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#057D6E]">
+                Section 1
+              </span>
+              <span className="block truncate text-xs font-bold">Booking Details</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (step === 1) handleContinueToTerms();
+            }}
+            aria-current={step === 2 ? 'step' : undefined}
+            className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
+              step === 2
+                ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-[#057D6E]/60 hover:bg-[#F3F7FA]'
+            }`}
+          >
+            <span
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+                step === 2 ? 'bg-[#092E69] text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              2
+            </span>
+            <span className="min-w-0">
+              <span
+                className={`block text-[10px] font-semibold uppercase tracking-wide ${
+                  step === 2 ? 'text-[#057D6E]' : 'text-slate-600'
+                }`}
+              >
+                Section 2
+              </span>
+              <span className="block truncate text-xs font-bold">Terms &amp; Conditions</span>
+            </span>
+          </button>
+        </nav>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {error && (
@@ -349,7 +392,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
           </div>
         )}
 
-        {step === 1 ? (
+        {!requiresTerms || step === 1 ? (
           <section aria-labelledby="booking-details-heading" className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -357,15 +400,19 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                   id="booking-details-heading"
                   className="text-sm font-bold uppercase tracking-wide text-[#092E69]"
                 >
-                  1. Requester &amp; Patient Details
+                  {requiresTerms ? '1. Requester & Patient Details' : 'Requester & Patient Details'}
                 </h3>
                 <p className="text-xs text-slate-600">
-                  Fill in the required fields below, then continue to Terms &amp; Conditions.
+                  {requiresTerms
+                    ? 'Fill in the required fields below, then continue to Terms & Conditions.'
+                    : 'Complete the booking details below and submit your request.'}
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                Step 1 of 2
-              </span>
+              {requiresTerms && (
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                  Step 1 of 2
+                </span>
+              )}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -519,18 +566,35 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
               />
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 pt-4">
-              <p className="text-xs text-slate-600">
-                Next: Select your preferred shift, working days, gender, and feeding terms.
-              </p>
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors cursor-pointer shrink-0"
-              >
-                <span>Continue to Terms &amp; Conditions</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
+            {requiresTerms ? (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 pt-4">
+                <p className="text-xs text-slate-600">
+                  Next: Select your preferred shift, working days, gender, and feeding terms.
+                </p>
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Continue to Terms &amp; Conditions</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4 pt-1">
+                {privacyNoticeBlock}
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="min-h-[44px] w-full sm:w-auto rounded-lg bg-[#057D6E] px-6 py-3 text-sm font-semibold text-white hover:bg-[#04685B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {submitting
+                      ? 'Submitting Request...'
+                      : 'Submit Healthcare Request & Wait for Admin Approval'}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
         ) : (
           <section aria-label="Terms and Conditions and Submission" className="space-y-5">
@@ -561,32 +625,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
 
             <ServiceRequestTermsSection value={terms} onChange={handleTermsChange} />
 
-            <div className="rounded-lg border border-slate-200 bg-[#F3F7FA] p-4 space-y-3">
-              <div className="flex items-start gap-2.5 text-xs text-slate-600">
-                <ShieldCheck className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
-                <p className="leading-relaxed">
-                  <strong>Privacy Notice:</strong> This public request captures initial coordination details
-                  only. Detailed clinical history and medical documents are collected securely after service
-                  confirmation through your authorised Family Portal. When approved by administration, you
-                  will receive an{' '}
-                  <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
-                  proof that requires fingerprinting; it will automatically be submitted to{' '}
-                  <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
-                </p>
-              </div>
-              <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.privacy_consent_accepted}
-                  onChange={(e) => handleFieldChange('privacy_consent_accepted', e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#079D8B]"
-                />
-                <span>
-                  I consent to <strong className="font-extrabold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> reviewing this initial request and contacting me to
-                  coordinate healthcare services.
-                </span>
-              </label>
-            </div>
+            {privacyNoticeBlock}
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
               <button

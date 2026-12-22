@@ -57,6 +57,9 @@ export default defineConfig(() => {
         },
         workbox: {
           sourcemap: false,
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           // Only precache static application shell assets — never clinical or auth API responses
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],

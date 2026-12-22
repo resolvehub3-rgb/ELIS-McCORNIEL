@@ -10,7 +10,9 @@ import {
   HOME_HEALTHCARE_FAQS,
   injectSeoIntoHtml,
   normalizePathname,
+  OFFICIAL_ADDRESS,
   OFFICIAL_INSTAGRAM_URL,
+  OFFICIAL_TELEPHONE,
   OFFICIAL_TIKTOK_URL,
   resolveBaseUrl,
   safeJsonLdStringify,
@@ -99,8 +101,17 @@ test('home route hydrates real Supabase companySettings and services into JSON-L
   });
   const unconfiguredGraph = unconfigured.jsonLdGraph['@graph'] as Array<Record<string, unknown>>;
   const unconfiguredOrg = unconfiguredGraph.find((item) => item['@id'] === 'https://care.elismccorniel.com/#organization')!;
-  assert.equal('telephone' in unconfiguredOrg, false);
-  assert.equal('address' in unconfiguredOrg, false);
+  assert.equal(unconfiguredOrg.telephone, OFFICIAL_TELEPHONE);
+  assert.deepEqual(unconfiguredOrg.address, {
+    '@type': 'PostalAddress',
+    streetAddress: 'GO-0923-7545',
+    addressLocality: 'Shai Osudoku',
+    addressRegion: 'Greater Accra',
+    addressCountry: 'GH',
+  });
+  assert.deepEqual(unconfiguredOrg.address, OFFICIAL_ADDRESS);
+  assert.equal('priceRange' in unconfiguredOrg, false);
+  assert.equal('email' in unconfiguredOrg, false);
   assert.deepEqual(unconfiguredOrg.sameAs, [
     'https://care.elismccorniel.com/',
     OFFICIAL_INSTAGRAM_URL,
@@ -160,6 +171,7 @@ test('home route hydrates real Supabase companySettings and services into JSON-L
   const org = graph.find((item) => item['@id'] === 'https://care.elismccorniel.com/#organization')!;
   assert.equal(org.telephone, '+233 24 000 0000');
   assert.equal(org.email, 'care@elismccorniel.example');
+  assert.equal('priceRange' in org, false);
   assert.deepEqual(org.address, { '@type': 'PostalAddress', streetAddress: 'Accra, Ghana' });
 
   const faq = graph.find((item) => item['@type'] === 'FAQPage')!;

@@ -5,8 +5,10 @@ import { BrandMark } from '../../components/BrandMark';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import type { CompanySettings } from '../../types/database';
 import {
+  OFFICIAL_ADDRESS_DISPLAY,
   OFFICIAL_INSTAGRAM_HANDLE,
   OFFICIAL_INSTAGRAM_URL,
+  OFFICIAL_TELEPHONE,
   OFFICIAL_TIKTOK_HANDLE,
   OFFICIAL_TIKTOK_URL,
 } from '../../utils/seo';
@@ -266,10 +268,15 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 <h3 className="text-sm font-semibold text-[#F3DB16]">Contact &amp; Access</h3>
                 <div className="space-y-1.5 text-sm text-slate-200">
                   <p>
-                    {companySettings?.physical_address || 'Address awaiting administrative configuration'}
+                    {companySettings?.physical_address || OFFICIAL_ADDRESS_DISPLAY}
                   </p>
                   <p>
-                    {companySettings?.phone_primary || 'Telephone awaiting configuration'}
+                    <a
+                      href={`tel:${(companySettings?.phone_primary || OFFICIAL_TELEPHONE).replace(/\s+/g, '')}`}
+                      className="hover:text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] rounded"
+                    >
+                      {companySettings?.phone_primary || OFFICIAL_TELEPHONE}
+                    </a>
                   </p>
                   <p>
                     {companySettings?.email_public || 'Email awaiting configuration'}

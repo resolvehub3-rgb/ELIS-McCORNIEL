@@ -48,6 +48,15 @@ export const OFFICIAL_SOCIAL_PROFILE_URLS = [
   OFFICIAL_INSTAGRAM_URL,
   OFFICIAL_TIKTOK_URL,
 ] as const;
+export const OFFICIAL_TELEPHONE = '+233554530752';
+export const OFFICIAL_ADDRESS = {
+  '@type': 'PostalAddress',
+  streetAddress: 'GO-0923-7545',
+  addressLocality: 'Shai Osudoku',
+  addressRegion: 'Greater Accra',
+  addressCountry: 'GH',
+} as const;
+export const OFFICIAL_ADDRESS_DISPLAY = 'GO-0923-7545, Shai Osudoku, Greater Accra, Ghana';
 export const BRAND_ALTERNATE_NAMES = [
   'Elis-McCorniel',
   'Elis-McCorniel Consult',
@@ -239,21 +248,19 @@ function buildOrganizationEntity(
       'Geriatric',
     ],
     sameAs: [`${baseUrl}/`, ...OFFICIAL_SOCIAL_PROFILE_URLS],
+    telephone: companySettings?.phone_primary?.trim() || OFFICIAL_TELEPHONE,
+    address: companySettings?.physical_address?.trim()
+      ? {
+          '@type': 'PostalAddress',
+          streetAddress: companySettings.physical_address.trim(),
+        }
+      : { ...OFFICIAL_ADDRESS },
     logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
     image: `${baseUrl}/src/assets/images/hero_home_nursing_1796395292639.jpg`,
   };
 
-  if (companySettings?.phone_primary?.trim()) {
-    organization.telephone = companySettings.phone_primary.trim();
-  }
   if (companySettings?.email_public?.trim()) {
     organization.email = companySettings.email_public.trim();
-  }
-  if (companySettings?.physical_address?.trim()) {
-    organization.address = {
-      '@type': 'PostalAddress',
-      streetAddress: companySettings.physical_address.trim(),
-    };
   }
   if (companySettings?.registration_number?.trim()) {
     organization.identifier = companySettings.registration_number.trim();
@@ -669,6 +676,8 @@ export function buildLlmsTxt(baseUrl: string): string {
     '> Trusted home healthcare services, skilled home nursing care, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, and nursing recruitment in Accra, Ghana.',
     '',
     `- **Official website:** ${cleanBase}/`,
+    `- **Official telephone:** ${OFFICIAL_TELEPHONE}`,
+    `- **Business address:** ${OFFICIAL_ADDRESS_DISPLAY}`,
     `- **Official Instagram:** ${OFFICIAL_INSTAGRAM_URL} (${OFFICIAL_INSTAGRAM_HANDLE})`,
     `- **Official TikTok:** ${OFFICIAL_TIKTOK_URL} (${OFFICIAL_TIKTOK_HANDLE})`,
     '- **Operational timezone:** Africa/Accra',

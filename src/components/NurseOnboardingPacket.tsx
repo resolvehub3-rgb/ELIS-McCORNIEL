@@ -566,6 +566,10 @@ export const NurseOnboardingPacket: React.FC<NurseOnboardingPacketProps> = (prop
           ))}
         </div>
       )}
+
+      <p className="border-t border-slate-200 pt-4 text-center text-xs font-medium text-slate-600">
+        This document is confidential and property of Elis-McCorniel Consult Ltd.
+      </p>
     </div>
   );
 };

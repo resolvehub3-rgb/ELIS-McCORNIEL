@@ -472,29 +472,39 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                 {isNurse ? (
                   <div className="flex items-start gap-2.5 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-3.5 text-xs text-slate-700">
                     <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
-                    <p className="leading-relaxed">
-                      <strong className="text-[#092E69]">Step 2 (All 3 Nursing Documents):</strong>{' '}
-                      After you fill this form and click{' '}
-                      <strong>Continue to Nursing Documents &amp; Thumbprint Sign-Off</strong>, you
-                      will read all 3 documents (<strong>Staff Codes of Conduct</strong>,{' '}
-                      <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
-                      <strong>Home Care Service — Individual Care Plan</strong>), complete your{' '}
-                      <strong>thumbprint sign-off</strong> online, and submit directly through the
-                      portal — no hardcopy required.
-                    </p>
+                    <div className="space-y-2 leading-relaxed">
+                      <p>
+                        <strong className="text-[#092E69]">Step 2 (All 3 Nursing Documents):</strong>{' '}
+                        After you fill this form and click{' '}
+                        <strong>Continue to Nursing Documents &amp; Thumbprint Sign-Off</strong>, you
+                        will read all 3 documents (<strong>Staff Codes of Conduct</strong>,{' '}
+                        <strong>MOU &amp; Professional Undertaking</strong>, and{' '}
+                        <strong>Home Care Service — Individual Care Plan</strong>), complete your{' '}
+                        <strong>thumbprint sign-off</strong> online, and submit directly through the
+                        portal — no hardcopy required.
+                      </p>
+                      <p className="border-t border-[#079D8B]/20 pt-2 font-semibold text-[#092E69]">
+                        This document is confidential and property of Elis-McCorniel Consult Ltd.
+                      </p>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex items-start gap-2.5 rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-3.5 text-xs text-slate-700">
                     <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
-                    <p className="leading-relaxed">
-                      <strong className="text-[#092E69]">Step 2 (2 Required Documents):</strong>{' '}
-                      After you fill this form and click{' '}
-                      <strong>Continue to Compliance Documents &amp; Thumbprint Sign-Off</strong>,
-                      you will read both <strong>Staff Codes of Conduct</strong> and{' '}
-                      <strong>MOU &amp; Professional Undertaking</strong>, complete your{' '}
-                      <strong>thumbprint sign-off</strong> online, and submit directly through the
-                      portal — no hardcopy required.
-                    </p>
+                    <div className="space-y-2 leading-relaxed">
+                      <p>
+                        <strong className="text-[#092E69]">Step 2 (2 Required Documents):</strong>{' '}
+                        After you fill this form and click{' '}
+                        <strong>Continue to Compliance Documents &amp; Thumbprint Sign-Off</strong>,
+                        you will read both <strong>Staff Codes of Conduct</strong> and{' '}
+                        <strong>MOU &amp; Professional Undertaking</strong>, complete your{' '}
+                        <strong>thumbprint sign-off</strong> online, and submit directly through the
+                        portal — no hardcopy required.
+                      </p>
+                      <p className="border-t border-[#079D8B]/20 pt-2 font-semibold text-[#092E69]">
+                        This document is confidential and property of Elis-McCorniel Consult Ltd.
+                      </p>
+                    </div>
                   </div>
                 )}
 

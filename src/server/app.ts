@@ -33,6 +33,8 @@ import {
 } from '../utils/nurseOnboardingDocs.js';
 import {
   CANONICAL_SITE_URL,
+  buildAiCatalogJson,
+  buildLlmsTxt,
   buildRobotsTxt,
   buildSitemapXml,
   resolveBaseUrl,
@@ -2712,6 +2714,28 @@ export function createApiApp(): Express {
         'Cache-Control': 'public, max-age=3600',
       })
       .send(buildSitemapXml(baseUrl));
+  });
+
+  app.get('/llms.txt', (req: Request, res: Response) => {
+    const baseUrl = resolveRequestBaseUrl(req);
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .send(buildLlmsTxt(baseUrl));
+  });
+
+  app.get('/.well-known/ai-catalog.json', (req: Request, res: Response) => {
+    const baseUrl = resolveRequestBaseUrl(req);
+    res
+      .status(200)
+      .set({
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      })
+      .json(buildAiCatalogJson(baseUrl));
   });
 
   return app;

@@ -8,8 +8,13 @@ import { SeoHeadManager } from './components/SeoHeadManager';
 import { WhatsAppFloatingWidget } from './components/WhatsAppFloatingWidget';
 import { PublicLayout } from './pages/public/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
-import { RequestCarePage } from './pages/public/RequestCarePage';
-import { RecruitmentPage } from './pages/public/RecruitmentPage';
+
+const RequestCarePage = lazy(() =>
+  import('./pages/public/RequestCarePage').then((m) => ({ default: m.RequestCarePage }))
+);
+const RecruitmentPage = lazy(() =>
+  import('./pages/public/RecruitmentPage').then((m) => ({ default: m.RecruitmentPage }))
+);
 
 const PortalLoginPage = lazy(() =>
   import('./pages/auth/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage }))
@@ -313,9 +318,13 @@ const AppRouter: React.FC = () => {
       {seoManager}
       <PublicLayout companySettings={companySettings} currentPath={path} onNavigate={navigate}>
         {path === '/request-care' ? (
-          <RequestCarePage onNavigate={navigate} />
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Request Form..." />}>
+            <RequestCarePage onNavigate={navigate} />
+          </Suspense>
         ) : path === '/careers' ? (
-          <RecruitmentPage onNavigate={navigate} />
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Careers Portal..." />}>
+            <RecruitmentPage onNavigate={navigate} />
+          </Suspense>
         ) : path === '/verify-documents' ? (
           <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
             <VerifyDocumentsPage onNavigate={navigate} />

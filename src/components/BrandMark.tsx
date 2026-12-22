@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveLogoImage } from '../utils/optimizedImages';
 
 interface BrandMarkProps {
   logoUrl?: string | null;
@@ -17,6 +18,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
 }) => {
   const textSizeClass =
     size === 'sm' ? 'text-[12px] sm:text-[13px] xl:text-sm' : compact ? 'text-sm' : 'text-base';
+  const resolvedLogo = resolveLogoImage(logoUrl, 'mark');
 
   return (
     <span
@@ -24,15 +26,21 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
         lightText ? 'rounded-xl bg-white px-3 py-1.5 shadow-sm' : ''
       }`}
     >
-      <img
-        src={logoUrl || '/assets/aistudio/Elikem_10cb03e0.png'}
-        alt={companyName}
-        width={36}
-        height={36}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-lg object-contain bg-white"
-      />
+      <picture className="shrink-0">
+        {resolvedLogo.webpSrcSet && (
+          <source type="image/webp" srcSet={resolvedLogo.webpSrcSet} sizes="36px" />
+        )}
+        <img
+          src={resolvedLogo.src}
+          alt=""
+          aria-hidden="true"
+          width={36}
+          height={36}
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-lg object-contain bg-white"
+        />
+      </picture>
       <span className={`font-extrabold tracking-tight text-[#092E69] ${textSizeClass}`}>
         {compact ? 'ELIS-McCORNIEL' : companyName}
       </span>

@@ -17,7 +17,15 @@
       "destination": "/api/index?__path=/sitemap.xml"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|robots\\.txt|sitemap\\.xml|manifest.webmanifest|sw.js|workbox-.*|registerSW.js|pwa-.*|apple-touch-icon.png|favicon.ico).*)",
+      "source": "/llms.txt",
+      "destination": "/api/index?__path=/llms.txt"
+    },
+    {
+      "source": "/.well-known/ai-catalog.json",
+      "destination": "/api/index?__path=/.well-known/ai-catalog.json"
+    },
+    {
+      "source": "/((?!api/|assets/|src/assets/|robots\\.txt|sitemap\\.xml|llms\\.txt|\\.well-known/|manifest.webmanifest|sw.js|workbox-.*|registerSW.js|pwa-.*|apple-touch-icon.png|favicon.ico).*)",
       "destination": "/index.html"
     }
   ],
@@ -32,6 +40,20 @@
       "source": "/manifest.webmanifest",
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
+      ]
+    },
+    {
+      "source": "/llms.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/markdown; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
+      "source": "/.well-known/ai-catalog.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
       ]
     }
   ]

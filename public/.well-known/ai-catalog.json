@@ -1,0 +1,64 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "ELIS-McCORNIEL CONSULT LTD",
+    "identifier": "did:web:www.elismccornielconsultltd.com"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:elismccornielconsultltd.com:docs:llms-summary",
+      "displayName": "Company & Services Summary (llms.txt)",
+      "type": "text/markdown",
+      "url": "https://www.elismccornielconsultltd.com/llms.txt",
+      "description": "Verified plain-text Markdown overview of Elis-McCorniel Consult Ltd, its home healthcare services, recruitment roles, and public website pages.",
+      "representativeQueries": [
+        "What home healthcare services does Elis-McCorniel Consult Ltd provide?",
+        "How do families contact or book care with Elis-McCorniel Consult Ltd?",
+        "Where can nurses apply to Elis-McCorniel Consult Ltd?"
+      ]
+    },
+    {
+      "identifier": "urn:air:elismccornielconsultltd.com:web:home",
+      "displayName": "ELIS-McCORNIEL CONSULT LTD Homepage",
+      "type": "text/html",
+      "url": "https://www.elismccornielconsultltd.com/",
+      "description": "Official homepage featuring home nursing care, doctor home visits, physiotherapy, clinical dietetics, FAQs, and general enquiries.",
+      "representativeQueries": [
+        "Elis-McCorniel Consult Ltd official website",
+        "home nursing and elderly care in Accra Ghana"
+      ]
+    },
+    {
+      "identifier": "urn:air:elismccornielconsultltd.com:web:request-care",
+      "displayName": "Request Healthcare Services",
+      "type": "text/html",
+      "url": "https://www.elismccornielconsultltd.com/request-care",
+      "description": "Online form for families to request home nursing, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, or 24-hour elderly care.",
+      "representativeQueries": [
+        "book a home nurse in Ghana",
+        "request home healthcare services from Elis-McCorniel"
+      ]
+    },
+    {
+      "identifier": "urn:air:elismccornielconsultltd.com:web:careers",
+      "displayName": "Nursing Recruitment & Healthcare Jobs",
+      "type": "text/html",
+      "url": "https://www.elismccornielconsultltd.com/careers",
+      "description": "Public recruitment application portal for Registered Nurses, Medical Doctors, Physiotherapists, and Clinical Dieticians.",
+      "representativeQueries": [
+        "registered nurse jobs at Elis-McCorniel Consult Ltd",
+        "healthcare recruitment application Ghana"
+      ]
+    },
+    {
+      "identifier": "urn:air:elismccornielconsultltd.com:index:sitemap",
+      "displayName": "Public XML Sitemap",
+      "type": "application/xml",
+      "url": "https://www.elismccornielconsultltd.com/sitemap.xml",
+      "description": "Canonical XML sitemap listing all public indexable pages on www.elismccornielconsultltd.com.",
+      "representativeQueries": [
+        "list public pages on elismccornielconsultltd.com"
+      ]
+    }
+  ]
+}

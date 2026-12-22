@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
 import { BrandLogoSpinner } from '../../components/BrandLogoSpinner';
+import { OPTIMIZED_IMAGES } from '../../utils/optimizedImages';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 
@@ -241,13 +242,24 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
       )}
       {/* Full-bleed atmospheric consultation suite background */}
       <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#092E69] via-[#0B3A82] to-[#079D8B]">
-        <img
-          src="/src/assets/images/portal_login_backdrop_1796398771289.jpg"
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center"
-        />
+        <picture>
+          <source
+            type="image/webp"
+            srcSet={OPTIMIZED_IMAGES.portalLoginBackdrop.webpSrcSet}
+            sizes="100vw"
+          />
+          <img
+            src={OPTIMIZED_IMAGES.portalLoginBackdrop.fallbackSrc}
+            alt=""
+            aria-hidden="true"
+            width={OPTIMIZED_IMAGES.portalLoginBackdrop.width}
+            height={OPTIMIZED_IMAGES.portalLoginBackdrop.height}
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-center"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-br from-[#092E69]/92 via-[#092E69]/72 to-[#079D8B]/52" />
       </div>
 

@@ -117,7 +117,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 e.preventDefault();
                 handleLinkClick('/request-care');
               }}
-              className="hidden sm:inline-flex items-center justify-center rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex min-h-[38px] items-center justify-center rounded-lg bg-[#057D6E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#04685B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Request Healthcare Services
             </a>
@@ -266,7 +266,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/request-care');
                       }}
-                      className="block text-center w-full rounded-xl bg-[#079D8B] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#057D6E] transition-colors cursor-pointer"
+                      className="block text-center w-full rounded-xl bg-[#057D6E] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#04685B] transition-colors cursor-pointer"
                     >
                       Request Healthcare Services
                     </a>
@@ -301,7 +301,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
 
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-[#F3DB16]">Company & Services</h3>
-                <ul className="space-y-2 text-sm text-slate-200">
+                <ul className="space-y-1 text-sm text-slate-200">
                   <li>
                     <a
                       href="/#about"
@@ -309,7 +309,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/', '#about');
                       }}
-                      className="hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[32px] items-center hover:text-white cursor-pointer"
                     >
                       About Us
                     </a>
@@ -321,7 +321,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/', '#services');
                       }}
-                      className="hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[32px] items-center hover:text-white cursor-pointer"
                     >
                       Our Services
                     </a>
@@ -333,7 +333,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/', '#media');
                       }}
-                      className="hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[32px] items-center hover:text-white cursor-pointer"
                     >
                       Media Gallery
                     </a>
@@ -345,7 +345,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/careers');
                       }}
-                      className="hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[32px] items-center hover:text-white cursor-pointer"
                     >
                       Nurse &amp; Healthcare Recruitment
                     </a>
@@ -357,7 +357,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                         e.preventDefault();
                         handleLinkClick('/request-care');
                       }}
-                      className="hover:text-white cursor-pointer"
+                      className="inline-flex min-h-[32px] items-center hover:text-white cursor-pointer"
                     >
                       Request Healthcare Services
                     </a>
@@ -390,14 +390,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                     <span>{OFFICIAL_INSTAGRAM_HANDLE}</span>
                   </a>
                 </div>
-                <div className="pt-3 border-t border-white/15">
+                <div className="pt-2 border-t border-white/15">
                   <a
                     href="/portal/login"
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigate('/portal/login');
                     }}
-                    className="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-4 cursor-pointer"
+                    className="inline-flex min-h-[32px] items-center text-xs font-medium text-slate-200 hover:text-white underline underline-offset-4 cursor-pointer"
                   >
                     Account Sign In
                   </a>

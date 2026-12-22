@@ -23,7 +23,6 @@ import {
   type NurseDocKey,
   type NurseOfficialDocument,
 } from '../utils/nurseOnboardingDocs';
-import { downloadNurseOnboardingPdf } from '../utils/nurseOnboardingPdf';
 import type { FingerOption } from '../utils/recruitmentDocs';
 
 export interface NurseSignedPacketResult {
@@ -611,6 +610,7 @@ export const DownloadNursePacketButton: React.FC<DownloadNursePacketButtonProps>
   const handleDownload = async () => {
     setBusy(true);
     try {
+      const { downloadNurseOnboardingPdf } = await import('../utils/nurseOnboardingPdf');
       await downloadNurseOnboardingPdf({
         applicationReference,
         applicantName,

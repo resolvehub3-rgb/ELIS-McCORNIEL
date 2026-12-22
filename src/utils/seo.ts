@@ -655,6 +655,125 @@ export function buildSitemapXml(baseUrl: string, lastModifiedIso?: string): stri
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
 }
 
+export function buildLlmsTxt(baseUrl: string): string {
+  const cleanBase = baseUrl.replace(/\/$/, '');
+  return [
+    '# ELIS-McCORNIEL CONSULT LTD',
+    '',
+    '> Trusted home healthcare services, skilled home nursing care, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, and nursing recruitment in Accra, Ghana.',
+    '',
+    `- **Official website:** ${cleanBase}/`,
+    `- **Official Instagram:** ${OFFICIAL_INSTAGRAM_URL} (${OFFICIAL_INSTAGRAM_HANDLE})`,
+    '- **Operational timezone:** Africa/Accra',
+    '',
+    '## Public Pages',
+    '',
+    `- [Home](${cleanBase}/): Overview of coordinated home healthcare services, care delivery workflow, published practitioner directory information, media gallery, FAQs, and general enquiry form.`,
+    `- [Request Healthcare Services](${cleanBase}/request-care): Online initial healthcare arrangement booking form for families (no account required).`,
+    `- [Nursing Recruitment & Healthcare Jobs](${cleanBase}/careers): Recruitment application portal for licensed Registered Nurses, Medical Doctors, Physiotherapists, and Clinical Dieticians.`,
+    '',
+    '## Services Offered',
+    '',
+    '- **Home Nursing Care:** Registered nursing support including clinical observations, vital monitoring, wound care, medication administration tracking, post-hospitalisation recovery, and daily nursing reports across visits, day shifts, and night shifts.',
+    '- **Medical Doctor Consultations:** Scheduled home physician assessments, clinical reviews, treatment recommendations, and coordinated follow-up with assigned nursing teams.',
+    '- **Physiotherapy Services:** Guided mobility, orthopaedic, neurological, post-surgical, and stroke rehabilitation sessions at home with structured progress reporting.',
+    '- **Dietician Services:** Clinical nutritional assessments, practical meal planning, and dietary follow-up tailored to patient health goals.',
+    '- **Hospital Care Support:** Dedicated bedside care support within hospital settings for day-only, night-only, or combined continuous attendance.',
+    '- **Day, Night & 24-Hour Live-In Care:** Rotating multi-professional shift coverage (12-hour shifts, 24-hour rotating, and monthly arrangements) ensuring continuous care.',
+    '',
+    '## Recruitment Roles',
+    '',
+    ...CLINICAL_JOB_OPENINGS.map((job) => `- ${job.title}`),
+    '',
+    '## Machine-Readable Resources',
+    '',
+    `- [XML Sitemap](${cleanBase}/sitemap.xml)`,
+    `- [Robots Policy](${cleanBase}/robots.txt)`,
+    `- [Agentic Resource Discovery Catalog](${cleanBase}/.well-known/ai-catalog.json)`,
+    '',
+  ].join('\n');
+}
+
+export function buildAiCatalogJson(baseUrl: string): Record<string, unknown> {
+  const cleanBase = baseUrl.replace(/\/$/, '');
+  const hostname = cleanBase.replace(/^https?:\/\//i, '');
+  const publisherSlug = hostname.replace(/^www\./i, '');
+  return {
+    specVersion: '1.0',
+    host: {
+      displayName: DEFAULT_BRAND_NAME,
+      identifier: `did:web:${hostname}`,
+    },
+    entries: [
+      {
+        identifier: `urn:air:${publisherSlug}:docs:llms-summary`,
+        displayName: 'Company & Services Summary (llms.txt)',
+        type: 'text/markdown',
+        url: `${cleanBase}/llms.txt`,
+        description:
+          'Verified plain-text Markdown overview of Elis-McCorniel Consult Ltd, its home healthcare services, recruitment roles, and public website pages.',
+        representativeQueries: [
+          'What home healthcare services does Elis-McCorniel Consult Ltd provide?',
+          'How do families contact or book care with Elis-McCorniel Consult Ltd?',
+          'Where can nurses apply to Elis-McCorniel Consult Ltd?',
+        ],
+      },
+      {
+        identifier: `urn:air:${publisherSlug}:web:home`,
+        displayName: `${DEFAULT_BRAND_NAME} Homepage`,
+        type: 'text/html',
+        url: `${cleanBase}/`,
+        description:
+          'Official homepage featuring home nursing care, doctor home visits, physiotherapy, clinical dietetics, FAQs, and general enquiries.',
+        representativeQueries: [
+          'Elis-McCorniel Consult Ltd official website',
+          'home nursing and elderly care in Accra Ghana',
+        ],
+      },
+      {
+        identifier: `urn:air:${publisherSlug}:web:request-care`,
+        displayName: 'Request Healthcare Services',
+        type: 'text/html',
+        url: `${cleanBase}/request-care`,
+        description:
+          'Online form for families to request home nursing, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, or 24-hour elderly care.',
+        representativeQueries: [
+          'book a home nurse in Ghana',
+          'request home healthcare services from Elis-McCorniel',
+        ],
+      },
+      {
+        identifier: `urn:air:${publisherSlug}:web:careers`,
+        displayName: 'Nursing Recruitment & Healthcare Jobs',
+        type: 'text/html',
+        url: `${cleanBase}/careers`,
+        description:
+          'Public recruitment application portal for Registered Nurses, Medical Doctors, Physiotherapists, and Clinical Dieticians.',
+        representativeQueries: [
+          'registered nurse jobs at Elis-McCorniel Consult Ltd',
+          'healthcare recruitment application Ghana',
+        ],
+      },
+      {
+        identifier: `urn:air:${publisherSlug}:index:sitemap`,
+        displayName: 'Public XML Sitemap',
+        type: 'application/xml',
+        url: `${cleanBase}/sitemap.xml`,
+        description: `Canonical XML sitemap listing all public indexable pages on ${hostname}.`,
+        representativeQueries: [`list public pages on ${publisherSlug}`],
+      },
+    ],
+  };
+}
+
+function getLcpPreloadSlugForPath(pathname: string): string | null {
+  const normalized = normalizePathname(pathname);
+  if (normalized === '/') return 'hero_home_nursing_1796395292639';
+  if (normalized === '/request-care') return 'hero_doctor_consultation_1796395293180';
+  if (normalized === '/careers') return 'careers_team_backdrop_1796399642629';
+  return null;
+}
+
 export function injectSeoIntoHtml(html: string, seo: SeoMetadataResult): string {
   const titleTag = `<title>${escapeHtmlAttr(seo.title)}</title>`;
   const seoHeadTags = [
@@ -704,9 +823,15 @@ export function injectSeoIntoHtml(html: string, seo: SeoMetadataResult): string 
     .replace(/<meta\s+name=["'](?:description|keywords|author|application-name|robots|googlebot|bingbot|geo\.region|geo\.placename)["'][\s\S]*?\/>/gi, '')
     .replace(/<link\s+rel=["']canonical["'][\s\S]*?\/>/gi, '')
     .replace(/<link\s+rel=["']alternate["']\s+hreflang=["'][^"']+["'][\s\S]*?\/>/gi, '')
+    .replace(/<link\s[^>]*data-lcp-preload=["']true["'][\s\S]*?\/>/gi, '')
     .replace(/<meta\s+property=["']og:(?:type|site_name|locale|locale:alternate|url|title|description|image|image:alt)["'][\s\S]*?\/>/gi, '')
     .replace(/<meta\s+name=["']twitter:(?:card|url|title|description|image|image:alt)["'][\s\S]*?\/>/gi, '')
     .replace(/<script[^>]*id=["']app-structured-data["'][^>]*>[\s\S]*?<\/script>/gi, '');
 
-  return updated.replace('</head>', `    ${seoHeadTags}\n  </head>`);
+  const lcpSlug = getLcpPreloadSlugForPath(seo.pathname);
+  const lcpPreloadTag = lcpSlug
+    ? `\n    <link rel="preload" as="image" type="image/webp" data-lcp-preload="true" imagesrcset="/assets/optimized/${lcpSlug}-640.webp 640w, /assets/optimized/${lcpSlug}-1024.webp 1024w, /assets/optimized/${lcpSlug}-1376.webp 1376w" imagesizes="100vw" fetchpriority="high" />`
+    : '';
+
+  return updated.replace('</head>', `    ${seoHeadTags}${lcpPreloadTag}\n  </head>`);
 }

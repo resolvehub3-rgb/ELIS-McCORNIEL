@@ -27,20 +27,30 @@ import {
   OFFICIAL_INSTAGRAM_URL,
 } from '../../utils/seo';
 import { ServiceRequestForm } from './ServiceRequestForm';
+import { OPTIMIZED_IMAGES, type ResponsiveImageAsset } from '../../utils/optimizedImages';
 
 interface HomePageProps {
   companySettings: CompanySettings | null;
   onNavigate: (path: string) => void;
 }
 
-const HERO_SLIDES = [
+interface HeroSlide {
+  id: string;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  asset: ResponsiveImageAsset;
+  alt: string;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
   {
     id: 'nursing',
     kicker: 'Home Nursing Care',
     title: 'Skilled Clinical Nursing in the Comfort of Home',
     subtitle:
       'Licensed nurses supporting post-operative recovery, vital monitoring, wound care, and daily clinical routines under coordinated oversight.',
-    image: '/src/assets/images/hero_home_nursing_1796395292639.jpg',
+    asset: OPTIMIZED_IMAGES.heroHomeNursing,
     alt: 'Registered nurse checking blood pressure of an elderly patient at home',
   },
   {
@@ -49,7 +59,7 @@ const HERO_SLIDES = [
     title: 'Structured Home Physician Visits & Family Consultations',
     subtitle:
       'Attentive medical doctors conducting home evaluations, care plan reviews, and clear communication with patients and family representatives.',
-    image: '/src/assets/images/hero_doctor_consultation_1796395293180.jpg',
+    asset: OPTIMIZED_IMAGES.heroDoctorConsultation,
     alt: 'Medical doctor consulting with family members at a home table',
   },
   {
@@ -58,7 +68,7 @@ const HERO_SLIDES = [
     title: 'Guided Mobility & Recovery Programmes at Home',
     subtitle:
       'Qualified physiotherapists delivering progressive strength, stroke rehabilitation, and joint mobility sessions tailored to each patient.',
-    image: '/src/assets/images/hero_physiotherapy_1796395293450.jpg',
+    asset: OPTIMIZED_IMAGES.heroPhysiotherapy,
     alt: 'Physiotherapist assisting an adult patient with arm rehabilitation',
   },
   {
@@ -67,7 +77,7 @@ const HERO_SLIDES = [
     title: 'Practical Nutrition Guidance Built Around Real Meals',
     subtitle:
       'Clinical dieticians designing sustainable nutrition plans for chronic condition management, recovery, and healthy ageing.',
-    image: '/src/assets/images/hero_dietician_nutrition_1796395292948.jpg',
+    asset: OPTIMIZED_IMAGES.heroDieticianNutrition,
     alt: 'Clinical dietician reviewing a nutrition plan with a patient',
   },
   {
@@ -76,7 +86,7 @@ const HERO_SLIDES = [
     title: 'Rotational Day, Night & Live-In Care Coordination',
     subtitle:
       'Continuous care arrangements backed by shift scheduling, verified attendance, and authorised updates for families.',
-    image: '/src/assets/images/hero_elderly_family_care_1796395293766.jpg',
+    asset: OPTIMIZED_IMAGES.heroElderlyFamilyCare,
     alt: 'Care nurse walking with an elderly gentleman on a residential veranda',
   },
 ];
@@ -157,6 +167,7 @@ const MEDIA_CATEGORIES = [
 export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate }) => {
   const prefersReducedMotion = useReducedMotion();
   const [activeSlide, setActiveSlide] = useState(0);
+  const [loadedSlides, setLoadedSlides] = useState<number[]>([0]);
   const [autoplay, setAutoplay] = useState(true);
   const [publicStaff, setPublicStaff] = useState<StaffProfile[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
@@ -175,10 +186,27 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
   const [contactStatus, setContactStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [sendingContact, setSendingContact] = useState(false);
 
+  const ensureSlideLoaded = (idx: number) => {
+    setLoadedSlides((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+  };
+
+  // Preload only the next carousel slide after initial paint/idle so non-active slides never compete with LCP
+  useEffect(() => {
+    const nextIdx = (activeSlide + 1) % HERO_SLIDES.length;
+    const timer = window.setTimeout(() => {
+      ensureSlideLoaded(nextIdx);
+    }, activeSlide === 0 ? 3500 : 1200);
+    return () => window.clearTimeout(timer);
+  }, [activeSlide]);
+
   useEffect(() => {
     if (!autoplay || prefersReducedMotion) return;
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveSlide((prev) => {
+        const next = (prev + 1) % HERO_SLIDES.length;
+        ensureSlideLoaded(next);
+        return next;
+      });
     }, 6500);
     return () => clearInterval(timer);
   }, [autoplay, prefersReducedMotion]);
@@ -255,25 +283,35 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       {/* HERO CAROUSEL */}
       <section className="relative overflow-hidden bg-[#092E69]">
         <div className="relative min-h-[540px] py-12 sm:py-0 sm:h-[600px] lg:h-[640px] w-full">
-          {HERO_SLIDES.map((s, idx) => (
-            <div
-              key={s.id}
-              className={`absolute inset-0 transition-opacity duration-700 ${
-                idx === activeSlide ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
-              }`}
-            >
-              <img
-                src={s.image}
-                alt={s.alt}
-                loading={idx === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                fetchPriority={idx === 0 ? 'high' : 'low'}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover object-center"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#092E69]/95 via-[#092E69]/86 to-[#092E69]/68 sm:via-[#092E69]/75 sm:to-[#092E69]/32" />
-            </div>
-          ))}
+          {HERO_SLIDES.map((s, idx) => {
+            const shouldMountImage = idx === activeSlide || loadedSlides.includes(idx);
+            return (
+              <div
+                key={s.id}
+                className={`absolute inset-0 transition-opacity duration-700 ${
+                  idx === activeSlide ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                }`}
+              >
+                {shouldMountImage && (
+                  <picture>
+                    <source type="image/webp" srcSet={s.asset.webpSrcSet} sizes="100vw" />
+                    <img
+                      src={s.asset.fallbackSrc}
+                      alt={s.alt}
+                      width={s.asset.width}
+                      height={s.asset.height}
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      fetchPriority={idx === 0 ? 'high' : 'low'}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover object-center"
+                    />
+                  </picture>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#092E69]/95 via-[#092E69]/86 to-[#092E69]/68 sm:via-[#092E69]/75 sm:to-[#092E69]/32" />
+              </div>
+            );
+          })}
 
           <div className="relative z-20 mx-auto flex h-full max-w-7xl flex-col justify-center px-4 sm:px-6 lg:px-8">
             <motion.div
@@ -302,7 +340,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
                   whileTap={prefersReducedMotion ? undefined : { scale: 0.97, y: 0 }}
                   transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#079D8B] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(7,157,139,0.45)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-[#057D6E] hover:shadow-[0_14px_30px_-6px_rgba(7,157,139,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
+                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#057D6E] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(5,125,110,0.45)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-[#04685B] hover:shadow-[0_14px_30px_-6px_rgba(5,125,110,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
                 >
                   {!prefersReducedMotion && (
                     <span
@@ -332,20 +370,29 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
 
             {/* Carousel Controls */}
             <div className="mt-10 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 {HERO_SLIDES.map((s, idx) => (
                   <motion.button
                     key={s.id}
                     type="button"
-                    onClick={() => setActiveSlide(idx)}
+                    onClick={() => {
+                      ensureSlideLoaded(idx);
+                      setActiveSlide(idx);
+                    }}
                     aria-label={`View slide ${idx + 1}: ${s.kicker}`}
-                    whileHover={prefersReducedMotion ? undefined : { scale: 1.18 }}
-                    whileTap={prefersReducedMotion ? undefined : { scale: 0.9 }}
+                    aria-current={idx === activeSlide ? 'true' : undefined}
+                    whileHover={prefersReducedMotion ? undefined : { scale: 1.12 }}
+                    whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
                     transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                    className={`h-2.5 rounded-full transition-[width,background-color] duration-300 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer ${
-                      idx === activeSlide ? 'w-8 bg-[#F3DB16]' : 'w-2.5 bg-white/45 hover:bg-white/80'
-                    }`}
-                  />
+                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2.5 rounded-full transition-[width,background-color] duration-300 ease-out ${
+                        idx === activeSlide ? 'w-8 bg-[#F3DB16]' : 'w-2.5 bg-white/55 hover:bg-white/90'
+                      }`}
+                    />
+                  </motion.button>
                 ))}
               </div>
 
@@ -354,34 +401,40 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   type="button"
                   onClick={() => setAutoplay((a) => !a)}
                   aria-label={autoplay ? 'Pause hero slideshow' : 'Play hero slideshow'}
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   {autoplay ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 </motion.button>
                 <motion.button
                   type="button"
-                  onClick={() =>
-                    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)
-                  }
+                  onClick={() => {
+                    const prevIdx = (activeSlide - 1 + HERO_SLIDES.length) % HERO_SLIDES.length;
+                    ensureSlideLoaded(prevIdx);
+                    setActiveSlide(prevIdx);
+                  }}
                   aria-label="Previous slide"
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="group rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
                 </motion.button>
                 <motion.button
                   type="button"
-                  onClick={() => setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length)}
+                  onClick={() => {
+                    const nextIdx = (activeSlide + 1) % HERO_SLIDES.length;
+                    ensureSlideLoaded(nextIdx);
+                    setActiveSlide(nextIdx);
+                  }}
                   aria-label="Next slide"
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.1, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
+                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="group rounded-lg border border-white/25 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/60 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
                 </motion.button>
@@ -412,7 +465,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       <section id="about" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl grid gap-12 lg:grid-cols-12 items-start">
           <div className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-semibold text-[#079D8B]">About Us</p>
+            <p className="text-xs font-semibold text-[#057D6E]">About Us</p>
             <h2 className="text-2xl sm:text-3xl font-bold text-[#092E69]">
               Structured Home Healthcare & Clinical Consultancy
             </h2>
@@ -428,7 +481,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 </>
               )}
             </p>
-            <div className="pt-2 text-xs text-slate-500 space-y-1">
+            <div className="pt-2 text-xs text-slate-600 space-y-1">
               <p>
                 Company Manager:{' '}
                 <strong className="text-[#092E69]">
@@ -486,7 +539,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#079D8B]">Our Services</p>
+              <p className="text-xs font-semibold text-[#057D6E]">Our Services</p>
               <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#092E69]">
                 Coordinated Care Programmes & Clinical Disciplines
               </h2>
@@ -527,8 +580,8 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 >
                   <div>
                     <div className="flex items-center justify-between gap-3 mb-4">
-                      <Icon className="h-5 w-5 text-[#079D8B]" />
-                      <span className="text-xs text-slate-500">{srv.modes}</span>
+                      <Icon className="h-5 w-5 text-[#057D6E]" />
+                      <span className="text-xs text-slate-600">{srv.modes}</span>
                     </div>
                     <h3 className="text-base font-bold text-[#092E69]">{srv.title}</h3>
                     <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{srv.description}</p>
@@ -541,12 +594,12 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                         {priceRule.billing_unit.replace('_', ' ')}
                       </span>
                     ) : (
-                      <span className="text-xs text-slate-500">Confirmed upon assessment</span>
+                      <span className="text-xs text-slate-600">Confirmed upon assessment</span>
                     )}
                     <button
                       type="button"
                       onClick={() => onNavigate('/request-care')}
-                      className="text-xs font-semibold text-[#079D8B] hover:text-[#057D6E] cursor-pointer"
+                      className="inline-flex min-h-[36px] items-center rounded-md px-2.5 py-1.5 -mr-2.5 text-xs font-semibold text-[#057D6E] hover:bg-[#EAF7F4] hover:text-[#04685B] cursor-pointer transition-colors"
                     >
                       Request →
                     </button>
@@ -562,7 +615,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       <section id="how-it-works" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-2xl mb-12">
-            <p className="text-xs font-semibold text-[#079D8B]">How It Works</p>
+            <p className="text-xs font-semibold text-[#057D6E]">How It Works</p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#092E69]">
               Seven-Stage Managed Healthcare Delivery
             </h2>
@@ -578,7 +631,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.24) }}
                 className="rounded-xl border border-slate-200 bg-white p-5"
               >
-                <p className="text-xs font-bold text-[#079D8B] tabular-nums">Step {item.step}</p>
+                <p className="text-xs font-bold text-[#057D6E] tabular-nums">Step {item.step}</p>
                 <h3 className="mt-2 text-sm font-bold text-[#092E69]">{item.title}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-600">{item.detail}</p>
               </motion.div>
@@ -595,7 +648,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
               <button
                 type="button"
                 onClick={() => onNavigate('/request-care')}
-                className="mt-4 w-full rounded-lg bg-[#079D8B] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                className="mt-4 w-full min-h-[42px] rounded-lg bg-[#057D6E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#04685B] transition-colors cursor-pointer"
               >
                 Request Services
               </button>
@@ -609,7 +662,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold text-[#079D8B]">Our Professionals</p>
+              <p className="text-xs font-semibold text-[#057D6E]">Our Professionals</p>
               <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#092E69]">
                 Authorised Healthcare Practitioners
               </h2>
@@ -632,7 +685,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
 
           {publicStaff.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
-              <UserCheck className="mx-auto h-8 w-8 text-[#079D8B]" />
+              <UserCheck className="mx-auto h-8 w-8 text-[#057D6E]" />
               <h3 className="mt-3 text-base font-bold text-[#092E69]">
                 Published Practitioner Directory Pending
               </h3>
@@ -660,12 +713,12 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-[#092E69]/5 text-[#092E69]">
-                        <UserCheck className="h-10 w-10 text-[#079D8B]" />
+                        <UserCheck className="h-10 w-10 text-[#057D6E]" />
                       </div>
                     )}
                   </div>
                   <div className="p-5 space-y-2">
-                    <p className="text-xs font-semibold text-[#079D8B] capitalize">
+                    <p className="text-xs font-semibold text-[#057D6E] capitalize">
                       {staff.profession} · {staff.verification_status === 'verified' ? 'Verified' : 'Active'}
                     </p>
                     <h3 className="text-base font-bold text-[#092E69]">{staff.full_name}</h3>
@@ -685,7 +738,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       <section id="media" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="max-w-2xl mb-6">
-            <p className="text-xs font-semibold text-[#079D8B]">Media Gallery</p>
+            <p className="text-xs font-semibold text-[#057D6E]">Media Gallery</p>
             <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-[#092E69]">
               Staff Introductions & Care Demonstrations
             </h2>
@@ -702,7 +755,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 key={cat}
                 type="button"
                 onClick={() => setSelectedMediaCategory(cat)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedMediaCategory === cat
                     ? 'bg-[#092E69] text-white'
                     : 'text-slate-600 hover:text-[#092E69] hover:bg-white'
@@ -715,7 +768,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
 
           {filteredMedia.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-[#F3F7FA] p-8 text-center">
-              <Video className="mx-auto h-8 w-8 text-[#079D8B]" />
+              <Video className="mx-auto h-8 w-8 text-[#057D6E]" />
               <h3 className="mt-3 text-base font-bold text-[#092E69]">
                 No Published Videos in This Category Yet
               </h3>
@@ -757,10 +810,10 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     </div>
                   </button>
                   <div className="p-5 space-y-2 flex-1">
-                    <p className="text-xs text-slate-500">{item.category}</p>
+                    <p className="text-xs text-slate-600">{item.category}</p>
                     <h3 className="text-base font-bold text-[#092E69]">{item.title}</h3>
                     {item.staff_name_display && (
-                      <p className="text-xs font-semibold text-[#079D8B]">
+                      <p className="text-xs font-semibold text-[#057D6E]">
                         {item.staff_name_display}
                         {item.staff_title_display ? ` — ${item.staff_title_display}` : ''}
                       </p>
@@ -784,7 +837,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
             <div className="max-w-2xl">
-              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#079D8B]">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-[#057D6E]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#079D8B]" aria-hidden="true" />
                 Care &amp; Recruitment Guide
               </p>
@@ -805,7 +858,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] shadow-xs hover:border-[#079D8B]/60 hover:bg-[#F2FBF9] transition-colors cursor-pointer"
               >
                 <span>Request Care</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#079D8B]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#057D6E]" />
               </a>
               <a
                 href="/careers"
@@ -838,7 +891,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                         {faq.question}
                       </span>
                     </div>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-[#F3F7FA] text-[#079D8B] transition-all duration-300 group-hover:border-[#079D8B]/45 group-hover:bg-[#F2FBF9] group-open:rotate-180 group-open:border-[#079D8B] group-open:bg-[#079D8B] group-open:text-white">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-[#F3F7FA] text-[#057D6E] transition-all duration-300 group-hover:border-[#079D8B]/45 group-hover:bg-[#F2FBF9] group-open:rotate-180 group-open:border-[#079D8B] group-open:bg-[#079D8B] group-open:text-white">
                       <ChevronDown className="h-4 w-4" />
                     </span>
                   </summary>
@@ -858,7 +911,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
       <section id="contact" className="bg-[#F3F7FA] py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-            <p className="text-xs font-semibold text-[#079D8B]">Initial Care Booking</p>
+            <p className="text-xs font-semibold text-[#057D6E]">Initial Care Booking</p>
             <h2 className="mt-1.5 text-2xl font-bold text-[#092E69]">Request Healthcare Services</h2>
             <p className="mt-1.5 mb-6 text-sm text-slate-600">
               Submit your initial healthcare arrangement request without creating an account.
@@ -868,7 +921,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
 
           <div className="lg:col-span-5 space-y-6">
             <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-              <p className="text-xs font-semibold text-[#079D8B]">Contact Us</p>
+              <p className="text-xs font-semibold text-[#057D6E]">Contact Us</p>
               <h2 className="mt-1.5 text-xl font-bold text-[#092E69]">Send a General Enquiry</h2>
 
               <form onSubmit={handleContactSubmit} className="mt-5 space-y-4">
@@ -967,7 +1020,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-7">
-              <p className="text-xs font-semibold text-[#079D8B]">Official Social Profile</p>
+              <p className="text-xs font-semibold text-[#057D6E]">Official Social Profile</p>
               <h3 className="mt-1 text-lg font-bold text-[#092E69]">Connect on Instagram</h3>
               <p className="mt-1.5 text-sm text-slate-600">
                 Follow Elis McCorniel Consult Ltd for official updates and announcements.
@@ -998,7 +1051,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   </span>
                   <span className="truncate">{OFFICIAL_INSTAGRAM_HANDLE}</span>
                 </span>
-                <ExternalLink className="h-4 w-4 shrink-0 text-[#079D8B]" aria-hidden="true" />
+                <ExternalLink className="h-4 w-4 shrink-0 text-[#057D6E]" aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -1019,13 +1072,13 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 <h3 id="video-modal-title" className="text-sm font-bold text-[#092E69]">
                   {activeVideo.title}
                 </h3>
-                <p className="text-xs text-slate-500">{activeVideo.category}</p>
+                <p className="text-xs text-slate-600">{activeVideo.category}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveVideo(null)}
                 aria-label="Close video player"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>

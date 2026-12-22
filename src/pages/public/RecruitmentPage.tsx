@@ -28,6 +28,7 @@ import {
   serializeRecruitmentDocuments,
 } from '../../utils/recruitmentDocs';
 import { CLINICAL_JOB_OPENINGS } from '../../utils/seo';
+import { OPTIMIZED_IMAGES } from '../../utils/optimizedImages';
 
 interface RecruitmentPageProps {
   onNavigate: (path: string) => void;
@@ -150,15 +151,24 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
     <section className="relative min-h-[calc(100vh-4.25rem)] overflow-hidden bg-[#092E69] py-10 sm:py-14 px-4 sm:px-6 lg:px-8">
       {/* Full-bleed atmospheric clinical team background */}
       <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#092E69] via-[#0B3A82] to-[#079D8B]">
-        <img
-          src="/src/assets/images/careers_team_backdrop_1796399642629.jpg"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          fetchPriority="high"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center"
-        />
+        <picture>
+          <source
+            type="image/webp"
+            srcSet={OPTIMIZED_IMAGES.careersTeamBackdrop.webpSrcSet}
+            sizes="100vw"
+          />
+          <img
+            src={OPTIMIZED_IMAGES.careersTeamBackdrop.fallbackSrc}
+            alt=""
+            aria-hidden="true"
+            width={OPTIMIZED_IMAGES.careersTeamBackdrop.width}
+            height={OPTIMIZED_IMAGES.careersTeamBackdrop.height}
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-center"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-br from-[#092E69]/90 via-[#092E69]/74 to-[#079D8B]/56" />
       </div>
 
@@ -199,14 +209,23 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
 
             <div className="overflow-hidden rounded-xl border border-white/20 bg-white/10 backdrop-blur-md">
               <div className="aspect-[16/9] w-full overflow-hidden">
-                <img
-                  src="/src/assets/images/hero_home_nursing_1796395292639.jpg"
-                  alt="Home care nurse reviewing patient care plan"
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-center"
-                />
+                <picture>
+                  <source
+                    type="image/webp"
+                    srcSet={OPTIMIZED_IMAGES.heroHomeNursing.webpSrcSet}
+                    sizes="(max-width: 1024px) 100vw, 42vw"
+                  />
+                  <img
+                    src={OPTIMIZED_IMAGES.heroHomeNursing.fallbackSrc}
+                    alt="Home care nurse reviewing patient care plan"
+                    width={OPTIMIZED_IMAGES.heroHomeNursing.width}
+                    height={OPTIMIZED_IMAGES.heroHomeNursing.height}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-center"
+                  />
+                </picture>
               </div>
               <div className="p-4 space-y-3">
                 <p className="text-[11px] font-semibold text-[#F3DB16]">

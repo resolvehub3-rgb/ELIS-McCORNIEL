@@ -1,0 +1,35 @@
+# ELIS-McCORNIEL CONSULT LTD
+
+> Trusted home healthcare services, skilled home nursing care, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, and nursing recruitment in Accra, Ghana.
+
+- **Official website:** https://www.elismccornielconsultltd.com/
+- **Official Instagram:** https://www.instagram.com/elismccornielconsultltd/ (@elismccornielconsultltd)
+- **Operational timezone:** Africa/Accra
+
+## Public Pages
+
+- [Home](https://www.elismccornielconsultltd.com/): Overview of coordinated home healthcare services, care delivery workflow, published practitioner directory information, media gallery, FAQs, and general enquiry form.
+- [Request Healthcare Services](https://www.elismccornielconsultltd.com/request-care): Online initial healthcare arrangement booking form for families (no account required).
+- [Nursing Recruitment & Healthcare Jobs](https://www.elismccornielconsultltd.com/careers): Recruitment application portal for licensed Registered Nurses, Medical Doctors, Physiotherapists, and Clinical Dieticians.
+
+## Services Offered
+
+- **Home Nursing Care:** Registered nursing support including clinical observations, vital monitoring, wound care, medication administration tracking, post-hospitalisation recovery, and daily nursing reports across visits, day shifts, and night shifts.
+- **Medical Doctor Consultations:** Scheduled home physician assessments, clinical reviews, treatment recommendations, and coordinated follow-up with assigned nursing teams.
+- **Physiotherapy Services:** Guided mobility, orthopaedic, neurological, post-surgical, and stroke rehabilitation sessions at home with structured progress reporting.
+- **Dietician Services:** Clinical nutritional assessments, practical meal planning, and dietary follow-up tailored to patient health goals.
+- **Hospital Care Support:** Dedicated bedside care support within hospital settings for day-only, night-only, or combined continuous attendance.
+- **Day, Night & 24-Hour Live-In Care:** Rotating multi-professional shift coverage (12-hour shifts, 24-hour rotating, and monthly arrangements) ensuring continuous care.
+
+## Recruitment Roles
+
+- Registered Nurse — Home & Hospital Bedside Care
+- Medical Doctor — Home Consultations & Care Supervision
+- Physiotherapist — Home Mobility & Recovery Programmes
+- Clinical Dietician — Home Nutrition & Recovery Care
+
+## Machine-Readable Resources
+
+- [XML Sitemap](https://www.elismccornielconsultltd.com/sitemap.xml)
+- [Robots Policy](https://www.elismccornielconsultltd.com/robots.txt)
+- [Agentic Resource Discovery Catalog](https://www.elismccornielconsultltd.com/.well-known/ai-catalog.json)

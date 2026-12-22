@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveLogoImage } from '../utils/optimizedImages';
 
 interface BrandLogoSpinnerProps {
   variant?: 'fullscreen' | 'overlay' | 'inline';
@@ -17,7 +18,8 @@ export const BrandLogoSpinner: React.FC<BrandLogoSpinnerProps> = ({
   companyName = 'ELIS-McCORNIEL CONSULT LTD',
   fadingOut = false,
 }) => {
-  const src = logoUrl || '/assets/aistudio/Elikem_10cb03e0.png';
+  const resolvedLogo = resolveLogoImage(logoUrl, 'spinner');
+  const sizePx = variant === 'inline' ? 44 : 80;
   const sizeClasses =
     variant === 'inline'
       ? { wrap: 'h-16 w-16', img: 'h-11 w-11', ring: 'border-[3px]' }
@@ -31,12 +33,25 @@ export const BrandLogoSpinner: React.FC<BrandLogoSpinnerProps> = ({
           className={`absolute inset-0 rounded-full ${sizeClasses.ring} border-[#092E69]/15 border-t-[#079D8B] border-r-[#092E69] animate-spin`}
         />
         <div className="flex h-[calc(100%-12px)] w-[calc(100%-12px)] items-center justify-center rounded-full bg-white shadow-md ring-1 ring-slate-200/70">
-          <img
-            src={src}
-            alt={companyName}
-            referrerPolicy="no-referrer"
-            className={`${sizeClasses.img} rounded-full object-contain animate-[spin_2.2s_linear_infinite]`}
-          />
+          <picture className="flex items-center justify-center">
+            {resolvedLogo.webpSrcSet && (
+              <source
+                type="image/webp"
+                srcSet={resolvedLogo.webpSrcSet}
+                sizes={`${sizePx}px`}
+              />
+            )}
+            <img
+              src={resolvedLogo.src}
+              alt=""
+              aria-hidden="true"
+              width={sizePx}
+              height={sizePx}
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className={`${sizeClasses.img} rounded-full object-contain animate-[spin_2.2s_linear_infinite]`}
+            />
+          </picture>
         </div>
       </div>
 

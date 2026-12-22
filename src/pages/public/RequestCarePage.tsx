@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Clock, ShieldCheck, Stethoscope } from 'lucide-react';
+import { OPTIMIZED_IMAGES } from '../../utils/optimizedImages';
 import { ServiceRequestForm } from './ServiceRequestForm';
 
 interface RequestCarePageProps {
@@ -11,15 +12,24 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
     <section className="relative min-h-[calc(100vh-4.25rem)] overflow-hidden bg-[#092E69] py-10 sm:py-14 px-4 sm:px-6 lg:px-8">
       {/* Full-bleed atmospheric background image */}
       <div className="pointer-events-none absolute inset-0 z-0">
-        <img
-          src="/src/assets/images/hero_doctor_consultation_1796395293180.jpg"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          fetchPriority="high"
-          referrerPolicy="no-referrer"
-          className="h-full w-full object-cover object-center"
-        />
+        <picture>
+          <source
+            type="image/webp"
+            srcSet={OPTIMIZED_IMAGES.heroDoctorConsultation.webpSrcSet}
+            sizes="100vw"
+          />
+          <img
+            src={OPTIMIZED_IMAGES.heroDoctorConsultation.fallbackSrc}
+            alt=""
+            aria-hidden="true"
+            width={OPTIMIZED_IMAGES.heroDoctorConsultation.width}
+            height={OPTIMIZED_IMAGES.heroDoctorConsultation.height}
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover object-center"
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-br from-[#092E69]/90 via-[#092E69]/80 to-[#079D8B]/70" />
       </div>
 
@@ -58,14 +68,23 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
 
             <div className="overflow-hidden rounded-xl border border-white/20 bg-white/10 backdrop-blur-md">
               <div className="aspect-[16/9] w-full overflow-hidden">
-                <img
-                  src="/src/assets/images/hero_elderly_family_care_1796395293766.jpg"
-                  alt="Care nurse assisting an elderly patient walking along a home veranda"
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover object-center"
-                />
+                <picture>
+                  <source
+                    type="image/webp"
+                    srcSet={OPTIMIZED_IMAGES.heroElderlyFamilyCare.webpSrcSet}
+                    sizes="(max-width: 1024px) 100vw, 42vw"
+                  />
+                  <img
+                    src={OPTIMIZED_IMAGES.heroElderlyFamilyCare.fallbackSrc}
+                    alt="Care nurse assisting an elderly patient walking along a home veranda"
+                    width={OPTIMIZED_IMAGES.heroElderlyFamilyCare.width}
+                    height={OPTIMIZED_IMAGES.heroElderlyFamilyCare.height}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-center"
+                  />
+                </picture>
               </div>
               <div className="p-4 space-y-3">
                 <p className="text-[11px] font-semibold text-[#F3DB16]">

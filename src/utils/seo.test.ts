@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAiCatalogJson,
+  buildLlmsTxt,
   buildRobotsTxt,
   buildSeoMetadata,
   buildSitemapXml,
@@ -188,5 +190,30 @@ test('injectSeoIntoHtml updates head title, canonical, og tags, crawler tags, hr
   assert.ok(result.includes('<script id="app-structured-data" type="application/ld+json">'));
   assert.ok(result.includes('Elis-McCorniel Consult'));
   assert.ok(result.includes(OFFICIAL_INSTAGRAM_URL));
+  assert.ok(result.includes('data-lcp-preload="true"'));
+  assert.ok(result.includes('careers_team_backdrop_1796399642629-640.webp'));
   assert.equal(result.includes('<title>Old</title>'), false);
+});
+
+test('buildLlmsTxt and buildAiCatalogJson emit valid ARD v1.0 discovery resources using real public routes', () => {
+  const llms = buildLlmsTxt('https://www.elismccornielconsultltd.com/');
+  assert.match(llms, /^# ELIS-McCORNIEL CONSULT LTD/m);
+  assert.ok(llms.includes('https://www.elismccornielconsultltd.com/request-care'));
+  assert.ok(llms.includes('https://www.elismccornielconsultltd.com/careers'));
+  assert.ok(llms.includes(OFFICIAL_INSTAGRAM_URL));
+  assert.equal(llms.includes('/admin'), false);
+
+  const catalog = buildAiCatalogJson('https://www.elismccornielconsultltd.com/') as {
+    specVersion: string;
+    host: { displayName: string; identifier: string };
+    entries: Array<{ identifier: string; displayName: string; type: string; url: string }>;
+  };
+  assert.equal(catalog.specVersion, '1.0');
+  assert.equal(catalog.host.identifier, 'did:web:www.elismccornielconsultltd.com');
+  assert.ok(Array.isArray(catalog.entries) && catalog.entries.length >= 4);
+  for (const entry of catalog.entries) {
+    assert.match(entry.identifier, /^urn:air:elismccornielconsultltd\.com:/);
+    assert.ok(entry.url.startsWith('https://www.elismccornielconsultltd.com/'));
+    assert.equal(entry.url.includes('/admin'), false);
+  }
 });

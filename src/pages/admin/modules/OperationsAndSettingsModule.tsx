@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
+import { PUBLIC_CACHE_KEYS, invalidatePublicCache } from '../../../lib/publicDataCache';
 import { useAuth } from '../../../hooks/useAuth';
 import type { CompanySettings, MediaAsset, Patient, StaffProfile } from '../../../types/database';
 import { formatGhanaDateTime } from '../../../utils/healthcare';
@@ -1297,6 +1298,7 @@ export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
         updated_by: profile?.id || null,
       });
     }
+    invalidatePublicCache(PUBLIC_CACHE_KEYS.companySettings);
     onNotify('Company and integration settings saved.');
     onRefresh();
   };

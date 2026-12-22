@@ -33,7 +33,7 @@ const TickBox: React.FC<{ checked: boolean; rounded?: boolean }> = ({
       rounded ? 'rounded-full' : 'rounded-[4px]'
     } ${
       checked
-        ? 'border-[#079D8B] bg-[#079D8B] text-white shadow-sm'
+        ? 'border-[#057D6E] bg-[#057D6E] text-white shadow-sm'
         : 'border-slate-300 bg-white text-transparent'
     }`}
   >
@@ -118,7 +118,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
         <span
           className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-colors ${
             completedCount === 4
-              ? 'bg-[#079D8B] text-white'
+              ? 'bg-[#057D6E] text-white'
               : 'bg-white/15 text-slate-100'
           }`}
         >
@@ -139,10 +139,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
               return (
                 <label
                   key={opt.value}
-                  className={`group flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-all duration-150 ${
+                  className={`group flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-xs transition-all duration-150 focus-within:ring-2 focus-within:ring-[#057D6E]/40 focus-within:border-[#057D6E] ${
                     checked
-                      ? 'border-[#079D8B] bg-[#079D8B]/5 text-[#092E69] ring-1 ring-[#079D8B]/30'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-[#079D8B]/50 hover:bg-[#F3F7FA]'
+                      ? 'border-[#057D6E] bg-[#057D6E]/5 text-[#092E69] ring-1 ring-[#057D6E]/30'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-[#057D6E]/50 hover:bg-[#F3F7FA]'
                   }`}
                 >
                   <input
@@ -184,7 +184,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                       : 'border-slate-200 bg-white hover:border-[#079D8B]/50 hover:bg-[#F3F7FA]'
                   }`}
                 >
-                  <label className="flex cursor-pointer items-center gap-2.5 p-3 text-xs">
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 p-3 text-xs rounded-lg focus-within:ring-2 focus-within:ring-[#057D6E]/40">
                     <input
                       type="radio"
                       name="terms_working_days"
@@ -208,7 +208,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                         checked ? 'border-[#079D8B]/20 bg-white/60' : 'border-slate-100 bg-slate-50/70'
                       }`}
                     >
-                      <p className="mb-2 text-[11px] font-medium text-slate-500">
+                      <p className="mb-2 text-[11px] font-medium text-slate-600">
                         Select Hospital care schedule {checked ? '*' : '(tick Hospital care above)'}
                       </p>
                       <div className="flex flex-wrap gap-2.5">
@@ -219,10 +219,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                           return (
                             <label
                               key={sub.value}
-                              className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-all duration-150 ${
+                              className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-all duration-150 focus-within:ring-2 focus-within:ring-[#057D6E]/40 ${
                                 subChecked
-                                  ? 'border-[#079D8B] bg-[#079D8B] text-white font-semibold shadow-sm'
-                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#079D8B]'
+                                  ? 'border-[#057D6E] bg-[#057D6E] text-white font-semibold shadow-sm'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#057D6E]'
                               }`}
                             >
                               <input
@@ -259,10 +259,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
               return (
                 <label
                   key={opt.value}
-                  className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 ${
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 focus-within:ring-2 focus-within:ring-[#057D6E]/40 ${
                     checked
-                      ? 'border-[#079D8B] bg-[#079D8B]/5 font-bold text-[#092E69] ring-1 ring-[#079D8B]/30'
-                      : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-[#079D8B]/50 hover:bg-[#F3F7FA]'
+                      ? 'border-[#057D6E] bg-[#057D6E]/5 font-bold text-[#092E69] ring-1 ring-[#057D6E]/30'
+                      : 'border-slate-200 bg-white font-medium text-slate-700 hover:border-[#057D6E]/50 hover:bg-[#F3F7FA]'
                   }`}
                 >
                   <input
@@ -284,10 +284,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
         {/* D. NURSE/CAREGIVER FEEDING ARRANGEMENT */}
         <fieldset className="space-y-3 border-t border-slate-100 pt-4">
           <legend className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#092E69]">
-            <UtensilsCrossed className="h-3.5 w-3.5 text-[#079D8B]" />
+            <UtensilsCrossed className="h-3.5 w-3.5 text-[#057D6E]" />
             <span>D. Nurse/Caregiver Feeding Arrangement *</span>
           </legend>
-          <p className="-mt-1.5 text-[11px] text-slate-500">
+          <p className="-mt-1.5 text-[11px] text-slate-600">
             Syncs automatically with Section A shift
           </p>
 
@@ -296,9 +296,9 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
             <div
               className={`rounded-lg border p-3.5 transition-all duration-150 ${
                 isLiveInActive
-                  ? 'border-[#079D8B] bg-[#079D8B]/[0.03] ring-1 ring-[#079D8B]/20'
+                  ? 'border-[#057D6E] bg-[#057D6E]/[0.03] ring-1 ring-[#057D6E]/20'
                   : isLiveOutActive
-                    ? 'border-slate-200 bg-slate-50/70 opacity-75 hover:opacity-100'
+                    ? 'border-slate-200 bg-slate-50/70 opacity-85 hover:opacity-100'
                     : 'border-slate-200 bg-[#F3F7FA]/60'
               }`}
             >
@@ -306,7 +306,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                 <p className="text-xs font-bold text-[#092E69]">Live-in 24hours shift</p>
                 <span
                   className={`text-[10px] font-semibold uppercase tracking-wide ${
-                    isLiveInActive ? 'text-[#079D8B]' : 'text-slate-400'
+                    isLiveInActive ? 'text-[#057D6E]' : 'text-slate-600'
                   }`}
                 >
                   {isLiveInActive ? 'Active for selected shift' : 'Selects 24-hours live-in'}
@@ -318,10 +318,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                   return (
                     <label
                       key={opt.value}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 ${
+                      className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 focus-within:ring-2 focus-within:ring-[#057D6E]/40 ${
                         checked
-                          ? 'border-[#079D8B] bg-white font-semibold text-[#092E69] shadow-sm'
-                          : 'border-slate-200/80 bg-white/90 text-slate-700 hover:border-[#079D8B]/60'
+                          ? 'border-[#057D6E] bg-white font-semibold text-[#092E69] shadow-sm'
+                          : 'border-slate-200/80 bg-white/90 text-slate-700 hover:border-[#057D6E]/60'
                       }`}
                     >
                       <input
@@ -347,9 +347,9 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
             <div
               className={`rounded-lg border p-3.5 transition-all duration-150 ${
                 isLiveOutActive
-                  ? 'border-[#079D8B] bg-[#079D8B]/[0.03] ring-1 ring-[#079D8B]/20'
+                  ? 'border-[#057D6E] bg-[#057D6E]/[0.03] ring-1 ring-[#057D6E]/20'
                   : isLiveInActive
-                    ? 'border-slate-200 bg-slate-50/70 opacity-75 hover:opacity-100'
+                    ? 'border-slate-200 bg-slate-50/70 opacity-85 hover:opacity-100'
                     : 'border-slate-200 bg-[#F3F7FA]/60'
               }`}
             >
@@ -357,7 +357,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                 <p className="text-xs font-bold text-[#092E69]">Live-out 12hours shift</p>
                 <span
                   className={`text-[10px] font-semibold uppercase tracking-wide ${
-                    isLiveOutActive ? 'text-[#079D8B]' : 'text-slate-400'
+                    isLiveOutActive ? 'text-[#057D6E]' : 'text-slate-600'
                   }`}
                 >
                   {isLiveOutActive ? 'Active for selected shift' : 'Selects 12-hours live-out'}
@@ -369,10 +369,10 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
                   return (
                     <label
                       key={opt.value}
-                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 ${
+                      className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-all duration-150 focus-within:ring-2 focus-within:ring-[#057D6E]/40 ${
                         checked
-                          ? 'border-[#079D8B] bg-white font-semibold text-[#092E69] shadow-sm'
-                          : 'border-slate-200/80 bg-white/90 text-slate-700 hover:border-[#079D8B]/60'
+                          ? 'border-[#057D6E] bg-white font-semibold text-[#092E69] shadow-sm'
+                          : 'border-slate-200/80 bg-white/90 text-slate-700 hover:border-[#057D6E]/60'
                       }`}
                     >
                       <input
@@ -407,7 +407,7 @@ export const ServiceRequestTermsSection: React.FC<ServiceRequestTermsSectionProp
         >
           {completedCount === 4 ? (
             <p className="leading-relaxed">
-              <strong className="font-bold text-[#079D8B]">Selected Terms:</strong>{' '}
+              <strong className="font-bold text-[#057D6E]">Selected Terms:</strong>{' '}
               <span className="font-medium text-[#092E69]">{inlineSummary}</span>
             </p>
           ) : (

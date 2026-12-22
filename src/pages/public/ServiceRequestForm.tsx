@@ -216,7 +216,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
         className="scroll-mt-24 rounded-xl border border-[#079D8B]/30 bg-[#F3F7FA] p-6 sm:p-8"
       >
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="h-6 w-6 text-[#079D8B] shrink-0 mt-0.5" />
+          <CheckCircle2 className="h-6 w-6 text-[#057D6E] shrink-0 mt-0.5" />
           <div className="space-y-2">
             <h3 className="text-lg font-bold text-[#092E69]">Service Request Received</h3>
             <p className="text-sm text-slate-700">
@@ -285,21 +285,21 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
           type="button"
           onClick={handleBackToDetails}
           aria-current={step === 1 ? 'step' : undefined}
-          className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer ${
+          className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
             step === 1
-              ? 'border-[#079D8B] bg-[#079D8B]/10 text-[#092E69] ring-1 ring-[#079D8B]/25'
-              : 'border-[#079D8B]/30 bg-[#F3F7FA] text-[#092E69] hover:border-[#079D8B]/60'
+              ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
+              : 'border-[#057D6E]/35 bg-[#F3F7FA] text-[#092E69] hover:border-[#057D6E]/70'
           }`}
         >
           <span
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-              step === 2 ? 'bg-[#079D8B] text-white' : 'bg-[#092E69] text-white'
+              step === 2 ? 'bg-[#057D6E] text-white' : 'bg-[#092E69] text-white'
             }`}
           >
             {step === 2 ? <Check className="h-3.5 w-3.5 stroke-[2.75]" /> : '1'}
           </span>
           <span className="min-w-0">
-            <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#079D8B]">
+            <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#057D6E]">
               Section 1
             </span>
             <span className="block truncate text-xs font-bold">Booking Details</span>
@@ -312,15 +312,15 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             if (step === 1) handleContinueToTerms();
           }}
           aria-current={step === 2 ? 'step' : undefined}
-          className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all cursor-pointer ${
+          className={`flex min-h-[48px] items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
             step === 2
-              ? 'border-[#079D8B] bg-[#079D8B]/10 text-[#092E69] ring-1 ring-[#079D8B]/25'
-              : 'border-slate-200 bg-white text-slate-600 hover:border-[#079D8B]/50 hover:bg-[#F3F7FA]'
+              ? 'border-[#057D6E] bg-[#057D6E]/10 text-[#092E69] ring-1 ring-[#057D6E]/25'
+              : 'border-slate-300 bg-white text-slate-700 hover:border-[#057D6E]/60 hover:bg-[#F3F7FA]'
           }`}
         >
           <span
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
-              step === 2 ? 'bg-[#092E69] text-white' : 'bg-slate-200 text-slate-600'
+              step === 2 ? 'bg-[#092E69] text-white' : 'bg-slate-200 text-slate-700'
             }`}
           >
             2
@@ -328,7 +328,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
           <span className="min-w-0">
             <span
               className={`block text-[10px] font-semibold uppercase tracking-wide ${
-                step === 2 ? 'text-[#079D8B]' : 'text-slate-400'
+                step === 2 ? 'text-[#057D6E]' : 'text-slate-600'
               }`}
             >
               Section 2
@@ -359,11 +359,11 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                 >
                   1. Requester &amp; Patient Details
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-600">
                   Fill in the required fields below, then continue to Terms &amp; Conditions.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+              <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
                 Step 1 of 2
               </span>
             </div>
@@ -520,12 +520,12 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-100 pt-4">
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 Next: Select your preferred shift, working days, gender, and feeding terms.
               </p>
               <button
                 type="submit"
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] transition-colors cursor-pointer shrink-0"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-[#092E69] px-6 py-3 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors cursor-pointer shrink-0"
               >
                 <span>Continue to Terms &amp; Conditions</span>
                 <ArrowRight className="h-4 w-4" />
@@ -537,7 +537,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
             {/* Compact summary of Section 1 */}
             <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[#079D8B]/25 bg-[#F3F7FA] px-4 py-3 text-xs">
               <div className="space-y-1 text-slate-700 min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-[#079D8B]">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#057D6E]">
                   Booking Summary (Step 1 of 2 Complete)
                 </p>
                 <p className="font-semibold text-[#092E69]">
@@ -552,7 +552,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
               <button
                 type="button"
                 onClick={handleBackToDetails}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#079D8B] hover:text-[#079D8B] transition-colors cursor-pointer shrink-0"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:border-[#057D6E] hover:text-[#057D6E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors cursor-pointer shrink-0"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 <span>Edit Details</span>
@@ -592,7 +592,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
               <button
                 type="button"
                 onClick={handleBackToDetails}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#092E69] hover:bg-slate-50 transition-colors cursor-pointer"
+                className="inline-flex min-h-[44px] w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#092E69] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors cursor-pointer"
               >
                 <ArrowLeft className="h-4 w-4" />
                 <span>Back to Booking Details</span>
@@ -600,7 +600,7 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:w-auto rounded-lg bg-[#079D8B] px-6 py-3 text-sm font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
+                className="min-h-[44px] w-full sm:w-auto rounded-lg bg-[#057D6E] px-6 py-3 text-sm font-semibold text-white hover:bg-[#04685B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting
                   ? 'Submitting Request...'

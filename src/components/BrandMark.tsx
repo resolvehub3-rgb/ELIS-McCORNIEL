@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { resolveLogoImage } from '../utils/optimizedImages';
 
 interface BrandMarkProps {
@@ -16,9 +16,15 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
   lightText = false,
   size = 'md',
 }) => {
+  const [customLogoFailed, setCustomLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setCustomLogoFailed(false);
+  }, [logoUrl]);
+
   const textSizeClass =
     size === 'sm' ? 'text-[12px] sm:text-[13px] xl:text-sm' : compact ? 'text-sm' : 'text-base';
-  const resolvedLogo = resolveLogoImage(logoUrl, 'mark');
+  const resolvedLogo = resolveLogoImage(customLogoFailed ? null : logoUrl, 'mark');
 
   return (
     <span
@@ -38,6 +44,11 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
           height={36}
           decoding="async"
           referrerPolicy="no-referrer"
+          onError={() => {
+            if (logoUrl?.trim() && !customLogoFailed) {
+              setCustomLogoFailed(true);
+            }
+          }}
           className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-lg object-contain bg-white"
         />
       </picture>

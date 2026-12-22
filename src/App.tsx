@@ -1,13 +1,26 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { supabase } from './lib/supabase';
+import {
+  PUBLIC_CACHE_KEYS,
+  PUBLIC_CACHE_TTL_MS,
+  fetchPublicCached,
+  invalidatePublicCache,
+  readPublicCache,
+  writePublicCache,
+} from './lib/publicDataCache';
 import type { CompanySettings, ServiceDefinition } from './types/database';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { BrandLogoSpinner } from './components/BrandLogoSpinner';
 import { SeoHeadManager } from './components/SeoHeadManager';
-import { WhatsAppFloatingWidget } from './components/WhatsAppFloatingWidget';
 import { PublicLayout } from './pages/public/PublicLayout';
 import { HomePage } from './pages/public/HomePage';
+
+const WhatsAppFloatingWidget = lazy(() =>
+  import('./components/WhatsAppFloatingWidget').then((m) => ({
+    default: m.WhatsAppFloatingWidget,
+  }))
+);
 
 const RequestCarePage = lazy(() =>
   import('./pages/public/RequestCarePage').then((m) => ({ default: m.RequestCarePage }))
@@ -53,12 +66,17 @@ const PortalLoadingFallback: React.FC<{
 );
 
 const AppRouter: React.FC = () => {
-  const { profile, loading, systemStatus } = useAuth();
+  const { profile, loading } = useAuth();
   const [path, setPath] = useState(() => window.location.pathname || '/');
-  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
-  const [publishedServices, setPublishedServices] = useState<ServiceDefinition[]>([]);
+  const [companySettings, setCompanySettings] = useState<CompanySettings | null>(() =>
+    readPublicCache<CompanySettings>(PUBLIC_CACHE_KEYS.companySettings)
+  );
+  const [publishedServices, setPublishedServices] = useState<ServiceDefinition[]>(
+    () => readPublicCache<ServiceDefinition[]>(PUBLIC_CACHE_KEYS.publishedServices) || []
+  );
   const [showBootSplash, setShowBootSplash] = useState(true);
   const [bootSplashFading, setBootSplashFading] = useState(false);
+  const [showWhatsappWidget, setShowWhatsappWidget] = useState(false);
 
   // Brief rotating app logo splash on initial site load, browser refresh, and installed PWA launch
   useEffect(() => {
@@ -79,6 +97,33 @@ const AppRouter: React.FC = () => {
     };
   }, []);
 
+  // Defer lazy WhatsApp floating widget until idle so motion/react never enters initial bundle
+  useEffect(() => {
+    let cancelled = false;
+    const mount = () => {
+      if (!cancelled) setShowWhatsappWidget(true);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(mount, { timeout: 2500 });
+      return () => {
+        cancelled = true;
+        win.cancelIdleCallback?.(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(mount, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, []);
+
   const navigate = useCallback((nextPath: string) => {
     window.history.pushState({}, '', nextPath);
     setPath(nextPath);
@@ -91,49 +136,110 @@ const AppRouter: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const loadCompanySettings = useCallback(async () => {
-    if (!supabase || !systemStatus?.dbSchemaReady) return;
-    const [settingsRes, servicesRes] = await Promise.all([
-      supabase.from('company_settings').select('*').limit(1).maybeSingle(),
-      supabase
-        .from('services')
-        .select('*')
-        .eq('is_published', true)
-        .order('display_order', { ascending: true }),
-    ]);
-    if (settingsRes.data) setCompanySettings(settingsRes.data as CompanySettings);
-    if (servicesRes.data) setPublishedServices(servicesRes.data as ServiceDefinition[]);
-  }, [systemStatus?.dbSchemaReady]);
+  const loadCompanySettings = useCallback(async (force = false) => {
+    const client = supabase;
+    if (!client) return;
 
-  useEffect(() => {
-    if (systemStatus?.dbSchemaReady) {
-      void loadCompanySettings();
+    if (force) {
+      invalidatePublicCache(PUBLIC_CACHE_KEYS.companySettings);
+      invalidatePublicCache(PUBLIC_CACHE_KEYS.publishedServices);
     }
-  }, [loadCompanySettings, systemStatus?.dbSchemaReady]);
 
+    const [settingsData, servicesData] = await Promise.all([
+      fetchPublicCached<CompanySettings | null>(
+        PUBLIC_CACHE_KEYS.companySettings,
+        PUBLIC_CACHE_TTL_MS.companySettings,
+        async () => {
+          const { data, error } = await client
+            .from('company_settings')
+            .select('*')
+            .limit(1)
+            .maybeSingle();
+          if (error) return null;
+          return (data as CompanySettings) || null;
+        }
+      ),
+      fetchPublicCached<ServiceDefinition[]>(
+        PUBLIC_CACHE_KEYS.publishedServices,
+        PUBLIC_CACHE_TTL_MS.catalog,
+        async () => {
+          const { data, error } = await client
+            .from('services')
+            .select('*')
+            .eq('is_published', true)
+            .order('display_order', { ascending: true });
+          if (error) return [];
+          return (data as ServiceDefinition[]) || [];
+        }
+      ),
+    ]);
+
+    if (settingsData) setCompanySettings(settingsData);
+    if (servicesData && servicesData.length > 0) {
+      setPublishedServices(servicesData);
+    } else if (force) {
+      setPublishedServices([]);
+    }
+  }, []);
+
+  // Load public settings and services immediately in parallel (never wait on /api/system/status)
+  useEffect(() => {
+    void loadCompanySettings();
+  }, [loadCompanySettings]);
+
+  // Defer single Realtime WebSocket subscription until after idle so it never blocks initial LCP
   useEffect(() => {
     const client = supabase;
-    if (!client || !systemStatus?.dbSchemaReady) return;
-    const channel = client
-      .channel('app-company-settings-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'company_settings' },
-        (payload) => {
-          const updated = payload.new as CompanySettings | undefined;
-          if (updated && updated.id) {
-            setCompanySettings(updated);
-          } else {
-            void loadCompanySettings();
+    if (!client) return;
+
+    let activeChannel: ReturnType<typeof client.channel> | null = null;
+    let cancelled = false;
+
+    const subscribe = () => {
+      if (cancelled) return;
+      activeChannel = client
+        .channel('app-company-settings-realtime')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'company_settings' },
+          (payload) => {
+            const updated = payload.new as CompanySettings | undefined;
+            if (updated && updated.id) {
+              setCompanySettings(updated);
+              writePublicCache(
+                PUBLIC_CACHE_KEYS.companySettings,
+                updated,
+                PUBLIC_CACHE_TTL_MS.companySettings
+              );
+            } else {
+              void loadCompanySettings(true);
+            }
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    let idleId: number | undefined;
+    let timerId: number | undefined;
+
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(subscribe, { timeout: 2500 });
+    } else {
+      timerId = window.setTimeout(subscribe, 1800);
+    }
 
     return () => {
-      void client.removeChannel(channel);
+      cancelled = true;
+      if (idleId !== undefined) win.cancelIdleCallback?.(idleId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      if (activeChannel) void client.removeChannel(activeChannel);
     };
-  }, [loadCompanySettings, systemStatus?.dbSchemaReady]);
+  }, [loadCompanySettings]);
 
   // Automatic role-based routing once authenticated & active
   useEffect(() => {
@@ -175,13 +281,15 @@ const AppRouter: React.FC = () => {
     />
   ) : null;
 
-  const whatsappFloat = (
-    <WhatsAppFloatingWidget
-      companySettings={companySettings}
-      onCompanySettingsChange={setCompanySettings}
-      onNavigate={navigate}
-    />
-  );
+  const whatsappFloat = showWhatsappWidget ? (
+    <Suspense fallback={null}>
+      <WhatsAppFloatingWidget
+        companySettings={companySettings}
+        onCompanySettingsChange={setCompanySettings}
+        onNavigate={navigate}
+      />
+    </Suspense>
+  ) : null;
 
   const seoManager = (
     <SeoHeadManager
@@ -212,7 +320,7 @@ const AppRouter: React.FC = () => {
         <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Admin Portal..." />}>
           <AdminDashboard
             companySettings={companySettings}
-            onRefreshSettings={() => void loadCompanySettings()}
+            onRefreshSettings={() => void loadCompanySettings(true)}
             onNavigateHome={() => navigate('/')}
           />
         </Suspense>
@@ -330,14 +438,14 @@ const AppRouter: React.FC = () => {
             <VerifyDocumentsPage onNavigate={navigate} />
           </Suspense>
         ) : (
-          <HomePage companySettings={companySettings} onNavigate={navigate} />
+          <HomePage
+            companySettings={companySettings}
+            publishedServices={publishedServices}
+            onNavigate={navigate}
+          />
         )}
       </PublicLayout>
-      <WhatsAppFloatingWidget
-        companySettings={companySettings}
-        onCompanySettingsChange={setCompanySettings}
-        onNavigate={navigate}
-      />
+      {whatsappFloat}
     </>
   );
 };

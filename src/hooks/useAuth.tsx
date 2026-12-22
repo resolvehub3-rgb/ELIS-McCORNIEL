@@ -90,11 +90,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [loadProfileData]);
 
   useEffect(() => {
-    void refreshSystemStatus();
+    const pathname = typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+    const isAuthOrPortalRoute =
+      pathname.startsWith('/admin') ||
+      pathname.startsWith('/family') ||
+      pathname.startsWith('/professional') ||
+      pathname.startsWith('/portal') ||
+      pathname === '/activate' ||
+      pathname === '/family-activate' ||
+      pathname === '/verify-documents';
+
+    let deferredTimer: number | undefined;
+    if (isAuthOrPortalRoute) {
+      void refreshSystemStatus();
+    } else {
+      const win = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        const idleId = win.requestIdleCallback(() => void refreshSystemStatus(), { timeout: 2500 });
+        deferredTimer = -idleId;
+      } else {
+        deferredTimer = window.setTimeout(() => void refreshSystemStatus(), 1200);
+      }
+    }
 
     if (!isSupabaseConfigured || !supabase) {
       setLoading(false);
-      return;
+      return () => {
+        if (deferredTimer !== undefined) {
+          if (deferredTimer < 0) {
+            (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(-deferredTimer);
+          } else {
+            window.clearTimeout(deferredTimer);
+          }
+        }
+      };
     }
 
     void refreshAuth();
@@ -105,6 +137,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     return () => {
+      if (deferredTimer !== undefined) {
+        if (deferredTimer < 0) {
+          (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(-deferredTimer);
+        } else {
+          window.clearTimeout(deferredTimer);
+        }
+      }
       listener.subscription.unsubscribe();
     };
   }, [loadProfileData, refreshAuth, refreshSystemStatus]);

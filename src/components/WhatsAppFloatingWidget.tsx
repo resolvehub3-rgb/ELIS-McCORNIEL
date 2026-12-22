@@ -45,15 +45,10 @@ const WhatsAppGlyph: React.FC<{ className?: string }> = ({ className = 'h-6 w-6'
 
 export const WhatsAppFloatingWidget: React.FC<WhatsAppFloatingWidgetProps> = ({
   companySettings,
-  onCompanySettingsChange,
   onNavigate,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
-  const [liveSettings, setLiveSettings] = useState<CompanySettings | null>(companySettings);
-  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'live' | 'standby'>(
-    supabase ? 'connecting' : 'standby'
-  );
   const [selectedTopic, setSelectedTopic] = useState<string>(CARE_TOPICS[0]);
   const [senderName, setSenderName] = useState('');
   const [senderPhone, setSenderPhone] = useState('');
@@ -64,43 +59,13 @@ export const WhatsAppFloatingWidget: React.FC<WhatsAppFloatingWidgetProps> = ({
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setLiveSettings(companySettings);
-  }, [companySettings]);
-
-  // Real-time Supabase listener for company_settings updates (e.g. phone/WhatsApp updates without page refresh)
-  useEffect(() => {
-    const client = supabase;
-    if (!client) {
-      setRealtimeStatus('standby');
-      return;
-    }
-
-    const channel = client
-      .channel('public-whatsapp-company-settings')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'company_settings' },
-        (payload) => {
-          const nextRow = payload.new as CompanySettings | undefined;
-          if (nextRow && nextRow.id) {
-            setLiveSettings(nextRow);
-            onCompanySettingsChange?.(nextRow);
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          setRealtimeStatus('live');
-        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          setRealtimeStatus('standby');
-        }
-      });
-
-    return () => {
-      void client.removeChannel(channel);
-    };
-  }, [onCompanySettingsChange]);
+  // Synced live via AppRouter's single deferred company_settings Realtime channel
+  const liveSettings = companySettings;
+  const realtimeStatus: 'connecting' | 'live' | 'standby' = supabase
+    ? companySettings
+      ? 'live'
+      : 'connecting'
+    : 'standby';
 
   useEffect(() => {
     if (!isOpen) return;

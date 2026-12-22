@@ -56,6 +56,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          sourcemap: false,
           // Only precache static application shell assets — never clinical or auth API responses
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
@@ -116,7 +117,7 @@ export default defineConfig(() => {
       // in production builds. Do not remove.
       {
         name: 'copy-unbundled-src-assets',
-        apply: 'build',
+        apply: 'build' as const,
         closeBundle(error?: Error): void {
           if (error) {
             return;
@@ -127,9 +128,28 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+
+          // Keep hidden production source maps outside public web root so they are never exposed over HTTP
+          const distJsAssets = path.resolve(distDir, 'assets');
+          const privateMapsDir = path.resolve(currentDir, '.sourcemaps');
+          if (fs.existsSync(distJsAssets)) {
+            const mapFiles = fs.readdirSync(distJsAssets).filter((f) => f.endsWith('.map'));
+            if (mapFiles.length > 0) {
+              fs.mkdirSync(privateMapsDir, { recursive: true });
+              for (const mapFile of mapFiles) {
+                fs.renameSync(
+                  path.join(distJsAssets, mapFile),
+                  path.join(privateMapsDir, mapFile)
+                );
+              }
+            }
+          }
         },
       },
     ],
+    build: {
+      sourcemap: 'hidden' as const,
+    },
     resolve: {
       alias: {
         '@': path.resolve(currentDir, '.'),

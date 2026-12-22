@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { resolveLogoImage } from '../utils/optimizedImages';
 
 interface BrandLogoSpinnerProps {
@@ -18,7 +18,13 @@ export const BrandLogoSpinner: React.FC<BrandLogoSpinnerProps> = ({
   companyName = 'ELIS-McCORNIEL CONSULT LTD',
   fadingOut = false,
 }) => {
-  const resolvedLogo = resolveLogoImage(logoUrl, 'spinner');
+  const [customLogoFailed, setCustomLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setCustomLogoFailed(false);
+  }, [logoUrl]);
+
+  const resolvedLogo = resolveLogoImage(customLogoFailed ? null : logoUrl, 'spinner');
   const sizePx = variant === 'inline' ? 44 : 80;
   const sizeClasses =
     variant === 'inline'
@@ -49,6 +55,11 @@ export const BrandLogoSpinner: React.FC<BrandLogoSpinnerProps> = ({
               height={sizePx}
               decoding="async"
               referrerPolicy="no-referrer"
+              onError={() => {
+                if (logoUrl?.trim() && !customLogoFailed) {
+                  setCustomLogoFailed(true);
+                }
+              }}
               className={`${sizeClasses.img} rounded-full object-contain animate-[spin_2.2s_linear_infinite]`}
             />
           </picture>

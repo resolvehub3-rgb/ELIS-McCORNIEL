@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -20,6 +19,12 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import {
+  PUBLIC_CACHE_KEYS,
+  PUBLIC_CACHE_TTL_MS,
+  fetchPublicCached,
+  readPublicCache,
+} from '../../lib/publicDataCache';
 import type { CompanySettings, MediaAsset, ServiceDefinition, ServicePriceRule, StaffProfile } from '../../types/database';
 import {
   HOME_HEALTHCARE_FAQS,
@@ -31,6 +36,7 @@ import { OPTIMIZED_IMAGES, type ResponsiveImageAsset } from '../../utils/optimiz
 
 interface HomePageProps {
   companySettings: CompanySettings | null;
+  publishedServices?: ServiceDefinition[];
   onNavigate: (path: string) => void;
 }
 
@@ -164,17 +170,29 @@ const MEDIA_CATEGORIES = [
   'Other Healthcare Services',
 ];
 
-export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate }) => {
-  const prefersReducedMotion = useReducedMotion();
+export const HomePage: React.FC<HomePageProps> = ({
+  companySettings,
+  publishedServices = [],
+  onNavigate,
+}) => {
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [loadedSlides, setLoadedSlides] = useState<number[]>([0]);
   const [autoplay, setAutoplay] = useState(true);
-  const [publicStaff, setPublicStaff] = useState<StaffProfile[]>([]);
-  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
-  const [liveServices, setLiveServices] = useState<ServiceDefinition[]>([]);
-  const [approvedPrices, setApprovedPrices] = useState<ServicePriceRule[]>([]);
+  const [publicStaff, setPublicStaff] = useState<StaffProfile[]>(
+    () => readPublicCache<StaffProfile[]>(PUBLIC_CACHE_KEYS.publicStaff) || []
+  );
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>(
+    () => readPublicCache<MediaAsset[]>(PUBLIC_CACHE_KEYS.publishedMedia) || []
+  );
+  const [approvedPrices, setApprovedPrices] = useState<ServicePriceRule[]>(
+    () => readPublicCache<ServicePriceRule[]>(PUBLIC_CACHE_KEYS.publicPrices) || []
+  );
+  const [failedStaffImages, setFailedStaffImages] = useState<Record<string, boolean>>({});
+  const [failedMediaThumbs, setFailedMediaThumbs] = useState<Record<string, boolean>>({});
   const [selectedMediaCategory, setSelectedMediaCategory] = useState('All');
   const [activeVideo, setActiveVideo] = useState<MediaAsset | null>(null);
+  const secondaryLoadedRef = useRef(false);
 
   const [contactForm, setContactForm] = useState({
     name: '',
@@ -185,6 +203,15 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
   });
   const [contactStatus, setContactStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [sendingContact, setSendingContact] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   const ensureSlideLoaded = (idx: number) => {
     setLoadedSlides((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
@@ -211,40 +238,101 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
     return () => clearInterval(timer);
   }, [autoplay, prefersReducedMotion]);
 
+  // Defer below-the-fold Supabase queries (staff, media, price rules) until near viewport or idle
   useEffect(() => {
     const client = supabase;
-    if (!client) return;
-    const loadPublicData = async () => {
-      const [staffRes, mediaRes, servicesRes, priceRes] = await Promise.all([
-        client
-          .from('staff_profiles')
-          .select('*')
-          .eq('is_public', true)
-          .eq('activation_status', 'activated')
-          .order('full_name'),
-        client
-          .from('media_assets')
-          .select('*')
-          .eq('is_published', true)
-          .order('display_order', { ascending: true }),
-        client
-          .from('services')
-          .select('*')
-          .eq('is_published', true)
-          .order('display_order', { ascending: true }),
-        client
-          .from('service_price_rules')
-          .select('*')
-          .eq('is_approved', true)
-          .eq('show_publicly', true),
+    if (!client || secondaryLoadedRef.current) return;
+
+    let cancelled = false;
+    let observer: IntersectionObserver | null = null;
+    let idleId: number | undefined;
+    let timerId: number | undefined;
+
+    const loadSecondaryData = async () => {
+      if (secondaryLoadedRef.current || cancelled) return;
+      secondaryLoadedRef.current = true;
+      observer?.disconnect();
+
+      const [staffData, mediaData, priceData] = await Promise.all([
+        fetchPublicCached<StaffProfile[]>(
+          PUBLIC_CACHE_KEYS.publicStaff,
+          PUBLIC_CACHE_TTL_MS.catalog,
+          async () => {
+            const { data, error } = await client
+              .from('staff_profiles')
+              .select('*')
+              .eq('is_public', true)
+              .eq('activation_status', 'activated')
+              .order('full_name');
+            if (error) return [];
+            return (data as StaffProfile[]) || [];
+          }
+        ),
+        fetchPublicCached<MediaAsset[]>(
+          PUBLIC_CACHE_KEYS.publishedMedia,
+          PUBLIC_CACHE_TTL_MS.catalog,
+          async () => {
+            const { data, error } = await client
+              .from('media_assets')
+              .select('*')
+              .eq('is_published', true)
+              .order('display_order', { ascending: true });
+            if (error) return [];
+            return (data as MediaAsset[]) || [];
+          }
+        ),
+        fetchPublicCached<ServicePriceRule[]>(
+          PUBLIC_CACHE_KEYS.publicPrices,
+          PUBLIC_CACHE_TTL_MS.catalog,
+          async () => {
+            const { data, error } = await client
+              .from('service_price_rules')
+              .select('*')
+              .eq('is_approved', true)
+              .eq('show_publicly', true);
+            if (error) return [];
+            return (data as ServicePriceRule[]) || [];
+          }
+        ),
       ]);
 
-      if (staffRes.data) setPublicStaff(staffRes.data as StaffProfile[]);
-      if (mediaRes.data) setMediaAssets(mediaRes.data as MediaAsset[]);
-      if (servicesRes.data) setLiveServices(servicesRes.data as ServiceDefinition[]);
-      if (priceRes.data) setApprovedPrices(priceRes.data as ServicePriceRule[]);
+      if (cancelled) return;
+      setPublicStaff(staffData);
+      setMediaAssets(mediaData);
+      setApprovedPrices(priceData);
     };
-    void loadPublicData();
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            void loadSecondaryData();
+          }
+        },
+        { rootMargin: '400px 0px' }
+      );
+      ['services', 'professionals', 'media'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) observer?.observe(el);
+      });
+    }
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(() => void loadSecondaryData(), { timeout: 3000 });
+    } else {
+      timerId = window.setTimeout(() => void loadSecondaryData(), 2200);
+    }
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      if (idleId !== undefined) win.cancelIdleCallback?.(idleId);
+      if (timerId !== undefined) window.clearTimeout(timerId);
+    };
   }, []);
 
   const filteredMedia =
@@ -314,13 +402,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
           })}
 
           <div className="relative z-20 mx-auto flex h-full max-w-7xl flex-col justify-center px-4 sm:px-6 lg:px-8">
-            <motion.div
-              key={slide.id}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="max-w-2xl space-y-5"
-            >
+            <div key={slide.id} className="max-w-2xl space-y-5">
               <p className="text-xs font-semibold tracking-wide text-[#F3DB16]">
                 {slide.kicker}
               </p>
@@ -331,16 +413,13 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                 {slide.subtitle}
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-2">
-                <motion.a
+                <a
                   href="/request-care"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('/request-care');
                   }}
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#057D6E] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(5,125,110,0.45)] transition-[background-color,box-shadow] duration-300 ease-out hover:bg-[#04685B] hover:shadow-[0_14px_30px_-6px_rgba(5,125,110,0.6)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
+                  className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#057D6E] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(5,125,110,0.45)] transition-[transform,background-color,box-shadow] duration-200 ease-out hover:bg-[#04685B] hover:-translate-y-0.5 hover:scale-[1.02] hover:shadow-[0_14px_30px_-6px_rgba(5,125,110,0.6)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   {!prefersReducedMotion && (
                     <span
@@ -350,29 +429,26 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   )}
                   <span className="relative z-10">Request Healthcare Services</span>
                   <ArrowRight className="relative z-10 h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1" />
-                </motion.a>
-                <motion.a
+                </a>
+                <a
                   href="/careers"
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate('/careers');
                   }}
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.04, y: -2 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  className="group inline-flex items-center gap-2 rounded-lg border border-white/35 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-300 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-[0_12px_26px_-8px_rgba(9,46,105,0.55)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer will-change-transform"
+                  className="group inline-flex items-center gap-2 rounded-lg border border-white/35 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-sm transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:-translate-y-0.5 hover:scale-[1.02] hover:shadow-[0_12px_26px_-8px_rgba(9,46,105,0.55)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   <span>Nurse &amp; Clinician Recruitment</span>
                   <ArrowRight className="h-4 w-4 opacity-80 transition-all duration-300 ease-out group-hover:translate-x-1 group-hover:opacity-100" />
-                </motion.a>
+                </a>
               </div>
-            </motion.div>
+            </div>
 
             {/* Carousel Controls */}
             <div className="mt-10 flex items-center justify-between gap-4">
               <div className="flex items-center gap-1">
                 {HERO_SLIDES.map((s, idx) => (
-                  <motion.button
+                  <button
                     key={s.id}
                     type="button"
                     onClick={() => {
@@ -381,10 +457,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     }}
                     aria-label={`View slide ${idx + 1}: ${s.kicker}`}
                     aria-current={idx === activeSlide ? 'true' : undefined}
-                    whileHover={prefersReducedMotion ? undefined : { scale: 1.12 }}
-                    whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
-                    transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                   >
                     <span
                       aria-hidden="true"
@@ -392,23 +465,20 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                         idx === activeSlide ? 'w-8 bg-[#F3DB16]' : 'w-2.5 bg-white/55 hover:bg-white/90'
                       }`}
                     />
-                  </motion.button>
+                  </button>
                 ))}
               </div>
 
               <div className="flex items-center gap-2">
-                <motion.button
+                <button
                   type="button"
                   onClick={() => setAutoplay((a) => !a)}
                   aria-label={autoplay ? 'Pause hero slideshow' : 'Play hero slideshow'}
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:-translate-y-0.5 hover:scale-105 hover:shadow-md active:scale-95 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   {autoplay ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                </motion.button>
-                <motion.button
+                </button>
+                <button
                   type="button"
                   onClick={() => {
                     const prevIdx = (activeSlide - 1 + HERO_SLIDES.length) % HERO_SLIDES.length;
@@ -416,14 +486,11 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     setActiveSlide(prevIdx);
                   }}
                   aria-label="Previous slide"
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:-translate-y-0.5 hover:scale-105 hover:shadow-md active:scale-95 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4 transition-transform duration-200 ease-out group-hover:-translate-x-0.5" />
-                </motion.button>
-                <motion.button
+                </button>
+                <button
                   type="button"
                   onClick={() => {
                     const nextIdx = (activeSlide + 1) % HERO_SLIDES.length;
@@ -431,13 +498,10 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     setActiveSlide(nextIdx);
                   }}
                   aria-label="Next slide"
-                  whileHover={prefersReducedMotion ? undefined : { scale: 1.08, y: -1 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
+                  className="group inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/30 bg-white/10 p-2 text-white backdrop-blur-sm transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out hover:border-white/70 hover:bg-white/22 hover:-translate-y-0.5 hover:scale-105 hover:shadow-md active:scale-95 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
-                </motion.button>
+                </button>
               </div>
             </div>
           </div>
@@ -557,8 +621,8 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {(liveServices.length > 0
-              ? liveServices.map((srv, idx) => ({
+            {(publishedServices.length > 0
+              ? publishedServices.map((srv, idx) => ({
                   slug: srv.slug,
                   title: `${String(idx + 1).padStart(2, '0')}. ${srv.title}`,
                   description: srv.short_description || srv.full_description || '',
@@ -622,19 +686,15 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
           </div>
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKFLOW_STEPS.map((item, idx) => (
-              <motion.div
+            {WORKFLOW_STEPS.map((item) => (
+              <div
                 key={item.step}
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.24) }}
-                className="rounded-xl border border-slate-200 bg-white p-5"
+                className="rounded-xl border border-slate-200 bg-white p-5 transition-colors hover:border-[#057D6E]/40"
               >
                 <p className="text-xs font-bold text-[#057D6E] tabular-nums">Step {item.step}</p>
                 <h3 className="mt-2 text-sm font-bold text-[#092E69]">{item.title}</h3>
                 <p className="mt-2 text-xs leading-relaxed text-slate-600">{item.detail}</p>
-              </motion.div>
+              </div>
             ))}
 
             <div className="rounded-xl bg-[#092E69] p-5 text-white flex flex-col justify-between">
@@ -702,13 +762,18 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   className="rounded-xl border border-slate-200 bg-white overflow-hidden"
                 >
                   <div className="aspect-[4/3] bg-slate-100 overflow-hidden">
-                    {staff.photo_url ? (
+                    {staff.photo_url?.trim() && !failedStaffImages[staff.id] ? (
                       <img
-                        src={staff.photo_url}
+                        src={staff.photo_url.trim()}
                         alt={staff.profession ? `${staff.full_name} — ${staff.profession}` : staff.full_name}
                         loading="lazy"
                         decoding="async"
                         referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedStaffImages((prev) =>
+                            prev[staff.id] ? prev : { ...prev, [staff.id]: true }
+                          )
+                        }
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -789,13 +854,18 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     onClick={() => setActiveVideo(item)}
                     className="relative aspect-video bg-slate-900 overflow-hidden group cursor-pointer text-left"
                   >
-                    {item.thumbnail_url ? (
+                    {item.thumbnail_url?.trim() && !failedMediaThumbs[item.id] ? (
                       <img
-                        src={item.thumbnail_url}
+                        src={item.thumbnail_url.trim()}
                         alt={item.title}
                         loading="lazy"
                         decoding="async"
                         referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedMediaThumbs((prev) =>
+                            prev[item.id] ? prev : { ...prev, [item.id]: true }
+                          )
+                        }
                         className="h-full w-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (

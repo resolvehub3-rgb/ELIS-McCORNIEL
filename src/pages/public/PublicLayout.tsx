@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AnimatedHamburgerIcon } from '../../components/AnimatedHamburgerIcon';
 import { BrandMark } from '../../components/BrandMark';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
@@ -48,7 +47,6 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
   onNavigate,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
   const companyName = companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD';
   const normalizedPath = currentPath.replace(/\/+$/, '') || '/';
   const minimalFooter = normalizedPath === '/request-care' || normalizedPath === '/careers';
@@ -121,12 +119,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
             >
               Request Healthcare Services
             </a>
-            <motion.button
+            <button
               type="button"
-              whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.92 }}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className={`inline-flex xl:hidden items-center justify-center rounded-lg border p-2 transition-colors cursor-pointer ${
+              className={`inline-flex xl:hidden items-center justify-center rounded-lg border p-2 transition-[transform,background-color,border-color,color] duration-150 ease-out hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] cursor-pointer ${
                 mobileMenuOpen
                   ? 'border-[#092E69]/40 bg-[#EAF1FA] text-[#092E69]'
                   : 'border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-[#092E69]/35'
@@ -135,147 +131,59 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
               aria-expanded={mobileMenuOpen}
             >
               <AnimatedHamburgerIcon isOpen={mobileMenuOpen} />
-            </motion.button>
+            </button>
           </div>
         </div>
 
-        <AnimatePresence initial={false}>
-          {mobileMenuOpen && (
-            <motion.div
-              key="mobile-nav-overlay"
-              initial="closed"
-              animate="open"
-              exit="closed"
-              variants={{
-                open: {},
-                closed: {
-                  transition: {
-                    when: 'afterChildren',
-                  },
-                },
-              }}
-              className="xl:hidden absolute left-0 right-0 top-full h-[calc(100dvh-100%)] z-50 overflow-hidden"
-            >
-              <motion.div
-                key="mobile-nav-backdrop"
-                variants={{
-                  open: {
-                    opacity: 1,
-                    transition: { duration: prefersReducedMotion ? 0.01 : 0.24, ease: 'easeOut' },
-                  },
-                  closed: {
-                    opacity: 0,
-                    transition: {
-                      duration: prefersReducedMotion ? 0.01 : 0.24,
-                      delay: prefersReducedMotion ? 0 : 0.05,
-                      ease: 'easeIn',
-                    },
-                  },
-                }}
-                onClick={() => setMobileMenuOpen(false)}
-                className="absolute inset-0 bg-[#092E69]/50 backdrop-blur-[4px]"
-                aria-hidden="true"
-              />
-              <motion.nav
-                key="mobile-nav-drawer"
-                aria-label="Mobile Navigation"
-                variants={{
-                  open: {
-                    opacity: 1,
-                    y: 0,
-                    clipPath: 'inset(0% 0% 0% 0% round 16px)',
-                    transition: {
-                      duration: prefersReducedMotion ? 0.01 : 0.34,
-                      ease: [0.22, 1, 0.36, 1],
-                      delayChildren: prefersReducedMotion ? 0 : 0.04,
-                      staggerChildren: prefersReducedMotion ? 0 : 0.03,
-                    },
-                  },
-                  closed: {
-                    opacity: 0,
-                    y: -24,
-                    clipPath: 'inset(0% 0% 100% 0% round 16px)',
-                    transition: {
-                      duration: prefersReducedMotion ? 0.01 : 0.3,
-                      ease: [0.4, 0, 0.2, 1],
-                      delay: prefersReducedMotion ? 0 : 0.03,
-                      staggerChildren: prefersReducedMotion ? 0 : 0.02,
-                      staggerDirection: -1,
-                    },
-                  },
-                }}
-                className="relative z-10 mx-3 mt-2.5 origin-top rounded-2xl border border-[#092E69]/25 bg-[#F3F7FA]/[0.98] backdrop-blur-xl shadow-[0_28px_56px_-14px_rgba(9,46,105,0.38)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto will-change-transform"
-              >
-                <div className="p-3.5 space-y-2">
-                  {NAV_LINKS.map((item) => (
-                    <motion.a
-                      key={item.label}
-                      href={item.hash}
-                      variants={{
-                        open: {
-                          opacity: 1,
-                          y: 0,
-                          transition: {
-                            duration: prefersReducedMotion ? 0.01 : 0.24,
-                            ease: [0.22, 1, 0.36, 1],
-                          },
-                        },
-                        closed: {
-                          opacity: 0,
-                          y: -12,
-                          transition: {
-                            duration: prefersReducedMotion ? 0.01 : 0.16,
-                            ease: [0.4, 0, 1, 1],
-                          },
-                        },
-                      }}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleLinkClick(item.path, item.hash);
-                      }}
-                      className="flex items-center justify-between rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm font-semibold text-[#092E69] shadow-[0_2px_6px_rgba(9,46,105,0.05)] hover:border-[#079D8B]/50 hover:bg-[#EAF1FA] transition-colors"
-                    >
-                      <span>{item.label}</span>
-                      <ChevronRight className="h-4 w-4 text-[#079D8B] shrink-0" aria-hidden="true" />
-                    </motion.a>
-                  ))}
-                  <motion.div
-                    variants={{
-                      open: {
-                        opacity: 1,
-                        y: 0,
-                        transition: {
-                          duration: prefersReducedMotion ? 0.01 : 0.24,
-                          ease: [0.22, 1, 0.36, 1],
-                        },
-                      },
-                      closed: {
-                        opacity: 0,
-                        y: -12,
-                        transition: {
-                          duration: prefersReducedMotion ? 0.01 : 0.16,
-                          ease: [0.4, 0, 1, 1],
-                        },
-                      },
-                    }}
-                    className="pt-1 sm:hidden"
-                  >
-                    <a
-                      href="/request-care"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleLinkClick('/request-care');
-                      }}
-                      className="block text-center w-full rounded-xl bg-[#057D6E] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#04685B] transition-colors cursor-pointer"
-                    >
-                      Request Healthcare Services
-                    </a>
-                  </motion.div>
-                </div>
-              </motion.nav>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div
+          aria-hidden={!mobileMenuOpen}
+          className={`xl:hidden absolute left-0 right-0 top-full h-[calc(100dvh-100%)] z-50 overflow-hidden transition-[visibility,opacity] duration-200 motion-reduce:transition-none ${
+            mobileMenuOpen ? 'visible opacity-100 pointer-events-auto' : 'invisible opacity-0 pointer-events-none'
+          }`}
+        >
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="absolute inset-0 bg-[#092E69]/50 backdrop-blur-[4px] transition-opacity duration-200 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+          <nav
+            aria-label="Mobile Navigation"
+            className={`relative z-10 mx-3 mt-2.5 origin-top rounded-2xl border border-[#092E69]/25 bg-[#F3F7FA]/[0.98] backdrop-blur-xl shadow-[0_28px_56px_-14px_rgba(9,46,105,0.38)] max-h-[calc(100dvh-5.5rem)] overflow-y-auto transition-[transform,opacity] duration-250 ease-out motion-reduce:transition-none motion-reduce:transform-none ${
+              mobileMenuOpen ? 'translate-y-0 opacity-100' : '-translate-y-4 opacity-0'
+            }`}
+          >
+            <div className="p-3.5 space-y-2">
+              {NAV_LINKS.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.hash}
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleLinkClick(item.path, item.hash);
+                  }}
+                  className="flex items-center justify-between rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm font-semibold text-[#092E69] shadow-[0_2px_6px_rgba(9,46,105,0.05)] hover:border-[#057D6E]/50 hover:bg-[#EAF1FA] transition-colors"
+                >
+                  <span>{item.label}</span>
+                  <ChevronRight className="h-4 w-4 text-[#057D6E] shrink-0" aria-hidden="true" />
+                </a>
+              ))}
+              <div className="pt-1 sm:hidden">
+                <a
+                  href="/request-care"
+                  tabIndex={mobileMenuOpen ? 0 : -1}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleLinkClick('/request-care');
+                  }}
+                  className="block text-center w-full rounded-xl bg-[#057D6E] px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#04685B] transition-colors cursor-pointer"
+                >
+                  Request Healthcare Services
+                </a>
+              </div>
+            </div>
+          </nav>
+        </div>
       </header>
 
       <main className="flex-1">{children}</main>

@@ -40,6 +40,7 @@ import {
 } from '../../../utils/recruitmentDocs';
 import { downloadVerifiedDocumentsPdf } from '../../../utils/verifiedDocPdf';
 import { DownloadNursePacketButton } from '../../../components/NurseOnboardingPacket';
+import { DownloadCollaboratingMouButton } from '../../../components/CollaboratingProfessionalMouForm';
 import { getOnboardingDocsForProfession } from '../../../utils/nurseOnboardingDocs';
 
 interface RecruitmentAppRow {
@@ -796,7 +797,11 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                   {isNursePacketSigned ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       <Fingerprint className="h-3.5 w-3.5" />
-                      {isNurseApp ? 'Nursing Packet Signed' : 'Compliance Packet Signed'}
+                      {nursePacket?.packet_type === 'collaborating_mou' || nursePacket?.collaborating_mou
+                        ? 'Collaborating MoU Signed'
+                        : isNurseApp
+                          ? 'Nursing Packet Signed'
+                          : 'Compliance Packet Signed'}
                     </span>
                   ) : isNurseApp ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
@@ -835,40 +840,70 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                     </div>
                   )}
                   <div className="space-y-1.5 text-xs text-slate-700 min-w-0 flex-1">
-                    <p className="font-bold text-[#092E69]">
-                      {isNurseApp
-                        ? `Nursing Department Compliance Packet · ${nursePacket.packet_reference}`
-                        : `Staff Compliance Packet · ${nursePacket.packet_reference}`}
-                    </p>
-                    <p>
-                      Signed on {nursePacket.signed_at ? formatGhanaDateTime(nursePacket.signed_at) : '—'}{' '}
-                      · Finger: <strong>{nursePacket.finger_label || 'Recorded'}</strong> · Confirmed Name:{' '}
-                      <strong>{nursePacket.full_name_confirmed || app.applicant_name}</strong>
-                    </p>
-                    {(nursePacket.nmc_pin || nursePacket.ghana_card_number) && (
-                      <p>
-                        {nursePacket.nmc_pin
-                          ? `${isNurseApp ? 'NMC PIN' : 'Licence PIN'}: ${nursePacket.nmc_pin}`
-                          : ''}
-                        {nursePacket.nmc_pin && nursePacket.ghana_card_number ? ' · ' : ''}
-                        {nursePacket.ghana_card_number ? `Ghana Card: ${nursePacket.ghana_card_number}` : ''}
-                      </p>
+                    {nursePacket.collaborating_mou ? (
+                      <>
+                        <p className="font-bold text-[#092E69]">
+                          Collaborating Healthcare Professional MoU · {nursePacket.packet_reference}
+                        </p>
+                        <p>
+                          Effective Date: <strong>{nursePacket.collaborating_mou.effective_date}</strong> ·
+                          Category: <strong>{nursePacket.collaborating_mou.professional_category}</strong> ·
+                          Finger: <strong>{nursePacket.collaborating_mou.finger_label}</strong>
+                        </p>
+                        <p>
+                          Reg No: <strong>{nursePacket.collaborating_mou.professional_registration_number}</strong>{' '}
+                          ({nursePacket.collaborating_mou.professional_registration_body})
+                        </p>
+                        {nursePacket.collaborating_mou.witness_full_name && (
+                          <p>
+                            Witness: <strong>{nursePacket.collaborating_mou.witness_full_name}</strong>
+                            {nursePacket.collaborating_mou.witness_address_contact
+                              ? ` · ${nursePacket.collaborating_mou.witness_address_contact}`
+                              : ''}
+                            {nursePacket.collaborating_mou.witness_date
+                              ? ` · ${nursePacket.collaborating_mou.witness_date}`
+                              : ''}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-bold text-[#092E69]">
+                          {isNurseApp
+                            ? `Nursing Department Compliance Packet · ${nursePacket.packet_reference}`
+                            : `Staff Compliance Packet · ${nursePacket.packet_reference}`}
+                        </p>
+                        <p>
+                          Signed on {nursePacket.signed_at ? formatGhanaDateTime(nursePacket.signed_at) : '—'}{' '}
+                          · Finger: <strong>{nursePacket.finger_label || 'Recorded'}</strong> · Confirmed Name:{' '}
+                          <strong>{nursePacket.full_name_confirmed || app.applicant_name}</strong>
+                        </p>
+                        {(nursePacket.nmc_pin || nursePacket.ghana_card_number) && (
+                          <p>
+                            {nursePacket.nmc_pin
+                              ? `${isNurseApp ? 'NMC PIN' : 'Licence PIN'}: ${nursePacket.nmc_pin}`
+                              : ''}
+                            {nursePacket.nmc_pin && nursePacket.ghana_card_number ? ' · ' : ''}
+                            {nursePacket.ghana_card_number ? `Ghana Card: ${nursePacket.ghana_card_number}` : ''}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {getOnboardingDocsForProfession(app.profession).map((doc) => (
+                            <a
+                              key={doc.key}
+                              href={doc.pdfUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#079D8B]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#057D6E] hover:bg-emerald-50"
+                            >
+                              <Check className="h-3 w-3" />
+                              <span>{doc.shortTitle}</span>
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          ))}
+                        </div>
+                      </>
                     )}
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {getOnboardingDocsForProfession(app.profession).map((doc) => (
-                        <a
-                          key={doc.key}
-                          href={doc.pdfUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-md border border-[#079D8B]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#057D6E] hover:bg-emerald-50"
-                        >
-                          <Check className="h-3 w-3" />
-                          <span>{doc.shortTitle}</span>
-                          <ExternalLink className="h-2.5 w-2.5" />
-                        </a>
-                      ))}
-                    </div>
                     {nursePacket.fingerprint_digest && (
                       <p className="font-mono text-[10px] text-slate-500 break-all pt-1">
                         SHA-256: {nursePacket.fingerprint_digest}
@@ -934,19 +969,31 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
 
               {app.status !== 'rejected' && (
                 <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
-                  {isNursePacketSigned && nursePacket && (
-                    <DownloadNursePacketButton
-                      applicationReference={app.application_reference}
-                      applicantName={app.applicant_name}
-                      phone={app.phone}
-                      email={app.email}
-                      profession={app.profession}
-                      qualifications={app.qualifications}
-                      packet={nursePacket}
-                      companyName={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}
-                      managerName={companySettings?.manager_name || 'Francis Elikem Kosi Mawusi'}
-                    />
-                  )}
+                  {isNursePacketSigned && nursePacket &&
+                    (nursePacket.collaborating_mou ? (
+                      <DownloadCollaboratingMouButton
+                        applicationReference={app.application_reference}
+                        packetReference={nursePacket.packet_reference || undefined}
+                        phone={app.phone}
+                        email={app.email}
+                        qualifications={app.qualifications}
+                        mou={nursePacket.collaborating_mou}
+                        companyName={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}
+                        managerName={companySettings?.manager_name || 'Francis Elikem Kosi Mawusi'}
+                      />
+                    ) : (
+                      <DownloadNursePacketButton
+                        applicationReference={app.application_reference}
+                        applicantName={app.applicant_name}
+                        phone={app.phone}
+                        email={app.email}
+                        profession={app.profession}
+                        qualifications={app.qualifications}
+                        packet={nursePacket}
+                        companyName={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}
+                        managerName={companySettings?.manager_name || 'Francis Elikem Kosi Mawusi'}
+                      />
+                    ))}
                   {!isApproved ? (
                     <>
                       <button

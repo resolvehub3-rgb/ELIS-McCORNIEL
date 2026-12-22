@@ -273,6 +273,7 @@ export function formatProfessionLabel(profession: string | null | undefined): st
 
 export interface NurseComplianceMeta {
   status?: 'awaiting_signoff' | 'signed';
+  packet_type?: 'nursing_packet' | 'collaborating_mou';
   packet_reference?: string | null;
   token_hash?: string | null;
   token_expires_at?: string | null;
@@ -280,7 +281,39 @@ export interface NurseComplianceMeta {
     code_of_conduct?: boolean;
     mou_undertaking?: boolean;
     individual_care_plan?: boolean;
+    collaborating_mou?: boolean;
   };
+  collaborating_mou?: {
+    effective_date: string;
+    professional_full_name: string;
+    professional_category: string;
+    professional_registration_number: string;
+    professional_registration_body: string;
+    professional_signature_date: string;
+    company_signatory_name: string;
+    company_signatory_position: string;
+    company_signature_date: string;
+    witness_full_name: string | null;
+    witness_address_contact: string | null;
+    witness_signature_name: string | null;
+    witness_date: string | null;
+    declaration_accepted: boolean;
+    finger_label: string;
+    fingerprint_digest: string;
+    fingerprint_data_url: string;
+    thumbprint_metrics: {
+      verificationMethod?: string;
+      shapeVerified?: boolean;
+      contactWidthPx?: number;
+      contactHeightPx?: number;
+      avgPressure?: number;
+      holdDurationMs?: number;
+      stabilityScore?: number;
+      pointerType?: string;
+      deviceBiometricConfirmed?: boolean;
+    } | null;
+    signed_at: string;
+  } | null;
   full_name_confirmed?: string | null;
   nmc_pin?: string | null;
   ghana_card_number?: string | null;

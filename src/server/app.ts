@@ -32,6 +32,13 @@ import {
   type NurseComplianceMeta,
 } from '../utils/nurseOnboardingDocs.js';
 import {
+  COLLABORATING_MOU_HEADER,
+  buildAdminCollaboratingMouSmsMessage,
+  isCollaboratingProfessionalRole,
+  validateCollaboratingMouFields,
+  type CollaboratingMouRecord,
+} from '../utils/collaboratingMou.js';
+import {
   CANONICAL_SITE_URL,
   buildAiCatalogJson,
   buildLlmsTxt,
@@ -737,12 +744,14 @@ export function createApiApp(): Express {
     const nursePacketToken = crypto.randomBytes(24).toString('hex');
     const initialNursePacket: NurseComplianceMeta = {
       status: 'awaiting_signoff',
+      packet_type: isNurse ? 'nursing_packet' : 'collaborating_mou',
       token_hash: sha256Hex(nursePacketToken),
       token_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       acknowledged_docs: {
         code_of_conduct: false,
         mou_undertaking: false,
         individual_care_plan: false,
+        collaborating_mou: false,
       },
     };
 
@@ -793,7 +802,7 @@ export function createApiApp(): Express {
         title: `New Recruitment Application (${appRef})`,
         message: isNurse
           ? `${body.applicant_name.trim()} applied as a Registered Nurse and is now reviewing/signing the Codes of Conduct, MOU & Registered Nurse Care Plan.`
-          : `${body.applicant_name.trim()} applied as a ${formatProfessionLabel(body.profession)} and is now reviewing/signing the Staff Codes of Conduct & MOU.`,
+          : `${body.applicant_name.trim()} applied as a ${formatProfessionLabel(body.profession)} and is now completing the Collaborating Healthcare Professionals MoU.`,
         deep_link: '/admin/recruitment',
       });
     }
@@ -1010,6 +1019,221 @@ export function createApiApp(): Express {
       signed_at: signedAt,
       fingerprint_digest: fingerprintDigest,
       admin_sms_sent: adminSmsSent,
+      packet: signedPacket,
+    });
+  });
+
+  // Public Token-Gated Endpoint: Submit thumbprint-signed Collaborating Healthcare Professionals MoU
+  app.post('/api/public/recruitment/collaborating-mou', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({
+        error: 'Supabase service-role credentials are not configured.',
+      });
+    }
+
+    const body = req.body as {
+      application_reference?: string;
+      nurse_packet_token?: string;
+      effective_date?: unknown;
+      professional_full_name?: unknown;
+      professional_category?: unknown;
+      professional_registration_number?: unknown;
+      professional_registration_body?: unknown;
+      professional_signature_date?: unknown;
+      witness_full_name?: unknown;
+      witness_address_contact?: unknown;
+      witness_signature_name?: unknown;
+      witness_date?: unknown;
+      declaration_accepted?: unknown;
+      finger_label?: string;
+      fingerprint_data_url?: string;
+      thumbprint_metrics?: NurseComplianceMeta['thumbprint_metrics'];
+    };
+
+    const appRef = typeof body.application_reference === 'string' ? body.application_reference.trim() : '';
+    const rawToken = typeof body.nurse_packet_token === 'string' ? body.nurse_packet_token.trim() : '';
+    if (!appRef || !rawToken || rawToken.length < 24) {
+      return res.status(400).json({ error: 'Valid application reference and sign-off token are required.' });
+    }
+
+    const fieldCheck = validateCollaboratingMouFields(body);
+    if (!fieldCheck.ok) {
+      return res.status(400).json({ error: fieldCheck.error });
+    }
+
+    const fingerLabel = typeof body.finger_label === 'string' ? body.finger_label.trim() : '';
+    if (!(FINGER_OPTIONS as readonly string[]).includes(fingerLabel)) {
+      return res.status(400).json({ error: 'Please select a valid finger or thumb for sign-off.' });
+    }
+
+    if (!isSafePngDataUrl(body.fingerprint_data_url)) {
+      return res.status(400).json({ error: 'Please complete thumbprint capture before submitting.' });
+    }
+
+    const { data: appRow, error: fetchErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .select('*')
+      .eq('application_reference', appRef)
+      .maybeSingle();
+
+    if (fetchErr || !appRow) {
+      return res.status(404).json({ error: 'Recruitment application not found.' });
+    }
+
+    if (!isCollaboratingProfessionalRole(String(appRow.profession || ''))) {
+      return res.status(400).json({
+        error: 'The Collaborating Healthcare Professionals MoU applies only to Medical Doctors, Physiotherapists, Clinical Dieticians, and other non-nursing roles.',
+      });
+    }
+
+    const parsedDocs = parseRecruitmentDocuments(appRow.supporting_document_path as string | null);
+    const existingPacket = parsedDocs.nurse_packet;
+    if (!existingPacket?.token_hash) {
+      return res.status(403).json({ error: 'Invalid or missing sign-off session token.' });
+    }
+
+    const candidateHash = sha256Hex(rawToken);
+    if (!safeHexEqual(existingPacket.token_hash, candidateHash)) {
+      return res.status(403).json({ error: 'Sign-off token does not match this application.' });
+    }
+
+    if (
+      existingPacket.token_expires_at &&
+      new Date(existingPacket.token_expires_at).getTime() < Date.now()
+    ) {
+      return res.status(410).json({ error: 'This sign-off session has expired. Please contact management.' });
+    }
+
+    const { data: settings } = await supabaseAdmin
+      .from('company_settings')
+      .select('phone_primary, phone_secondary, manager_name')
+      .limit(1)
+      .maybeSingle();
+
+    const signedAt = new Date().toISOString();
+    const packetRef = generateReferenceCode('EMC-MOU');
+    const managerName =
+      (settings?.manager_name && String(settings.manager_name).trim()) ||
+      COLLABORATING_MOU_HEADER.companySignatoryName;
+
+    const fingerprintDigest = sha256Hex(
+      JSON.stringify({
+        application_reference: appRef,
+        packet_reference: packetRef,
+        ...fieldCheck.data,
+        finger_label: fingerLabel,
+        signed_at: signedAt,
+        fingerprint_data_url: body.fingerprint_data_url,
+      })
+    );
+
+    const mouRecord: CollaboratingMouRecord = {
+      ...fieldCheck.data,
+      company_signatory_name: managerName,
+      company_signatory_position: COLLABORATING_MOU_HEADER.companySignatoryPosition,
+      company_signature_date: fieldCheck.data.effective_date,
+      finger_label: fingerLabel,
+      fingerprint_digest: fingerprintDigest,
+      fingerprint_data_url: body.fingerprint_data_url!,
+      thumbprint_metrics: body.thumbprint_metrics || null,
+      signed_at: signedAt,
+    };
+
+    const signedPacket: NurseComplianceMeta = {
+      status: 'signed',
+      packet_type: 'collaborating_mou',
+      packet_reference: packetRef,
+      acknowledged_docs: {
+        collaborating_mou: true,
+      },
+      collaborating_mou: mouRecord,
+      full_name_confirmed: fieldCheck.data.professional_full_name,
+      nmc_pin: fieldCheck.data.professional_registration_number,
+      finger_label: fingerLabel,
+      fingerprint_digest: fingerprintDigest,
+      fingerprint_data_url: body.fingerprint_data_url,
+      thumbprint_metrics: body.thumbprint_metrics || null,
+      signed_at: signedAt,
+    };
+
+    const { data: adminProfiles } = await supabaseAdmin
+      .from('profiles')
+      .select('id, phone, role')
+      .in('role', ['super_admin', 'admin'])
+      .eq('account_status', 'active');
+
+    const adminPhones = new Set<string>();
+    if (settings?.phone_primary?.trim()) adminPhones.add(settings.phone_primary.trim());
+    if (settings?.phone_secondary?.trim()) adminPhones.add(settings.phone_secondary.trim());
+    for (const adm of adminProfiles || []) {
+      if (adm.phone?.trim()) adminPhones.add(adm.phone.trim());
+    }
+
+    let adminSmsSent = false;
+    const adminSmsMessage = buildAdminCollaboratingMouSmsMessage({
+      applicantName: String(appRow.applicant_name || fieldCheck.data.professional_full_name),
+      applicationReference: appRef,
+      phone: String(appRow.phone),
+      packetReference: packetRef,
+      professionalCategory: fieldCheck.data.professional_category,
+      witnessName: fieldCheck.data.witness_full_name,
+    });
+
+    for (const phone of adminPhones) {
+      const smsRes = await dispatchSasuSyncSms(supabaseAdmin, {
+        event_name: 'collaborating_mou_submitted',
+        recipient_type: 'admin',
+        recipient_reference: String(appRow.id),
+        phone_number: phone,
+        message_category: 'recruitment',
+        message_content: adminSmsMessage,
+        idempotency_key: `collab_mou_admin_${appRow.id}_${phone.replace(/\D/g, '')}`,
+      });
+      if (smsRes.status === 'queued') {
+        adminSmsSent = true;
+      }
+    }
+
+    if (adminSmsSent) {
+      signedPacket.admin_sms_sent_at = new Date().toISOString();
+    }
+
+    const updatedSupportingDoc = serializeRecruitmentDocuments({
+      cv: parsedDocs.cv,
+      licence: parsedDocs.licence,
+      passport: parsedDocs.passport,
+      legacy: parsedDocs.legacy,
+      verification: parsedDocs.verification,
+      nurse_packet: signedPacket,
+    });
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('recruitment_applications')
+      .update({
+        supporting_document_path: updatedSupportingDoc,
+      })
+      .eq('id', appRow.id);
+
+    if (updateErr) {
+      return res.status(500).json({ error: updateErr.message });
+    }
+
+    await createInAppNotificationsForAdmins(supabaseAdmin, {
+      event_name: 'collaborating_mou_signed',
+      category: 'Recruitment',
+      title: `${fieldCheck.data.professional_category} Signed MoU (${appRef})`,
+      message: `${fieldCheck.data.professional_full_name} (${fieldCheck.data.professional_registration_number}) completed and thumbprint-signed the Collaborating Healthcare Professionals MoU (${packetRef})${fieldCheck.data.witness_full_name ? ` — Witness: ${fieldCheck.data.witness_full_name}` : ''}. Open Admin Recruitment to review.`,
+      deep_link: '/admin/recruitment',
+    });
+
+    return res.status(200).json({
+      status: 'signed',
+      packet_reference: packetRef,
+      signed_at: signedAt,
+      fingerprint_digest: fingerprintDigest,
+      admin_sms_sent: adminSmsSent,
+      mou: mouRecord,
       packet: signedPacket,
     });
   });

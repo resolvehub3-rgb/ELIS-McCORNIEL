@@ -19,6 +19,11 @@ import {
   type NurseSignedPacketResult,
 } from '../../components/NurseOnboardingPacket';
 import {
+  CollaboratingProfessionalMouForm,
+  DownloadCollaboratingMouButton,
+  type SignedCollaboratingMouResult,
+} from '../../components/CollaboratingProfessionalMouForm';
+import {
   formatProfessionLabel,
   isRegisteredNurseProfession,
 } from '../../utils/nurseOnboardingDocs';
@@ -59,6 +64,8 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
     qualifications: string;
   } | null>(null);
   const [signedNursePacket, setSignedNursePacket] = useState<NurseSignedPacketResult | null>(null);
+  const [signedCollaboratingMou, setSignedCollaboratingMou] =
+    useState<SignedCollaboratingMouResult | null>(null);
 
   const isNurse = isRegisteredNurseProfession(form.profession);
   const submittedIsNurse = isRegisteredNurseProfession(submittedNurseInfo?.profession ?? form.profession);
@@ -242,9 +249,10 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                   <div className="flex items-start gap-2.5">
                     <ShieldCheck className="h-4 w-4 text-[#F3DB16] shrink-0 mt-0.5" />
                     <span>
-                      Applicants review &amp; thumbprint-sign the Staff Codes of Conduct and MOU
-                      online immediately after submitting — with the Individual Care Plan added
-                      solely for Registered Nurses
+                      Registered Nurses sign the 3-document Nursing Department packet; Medical
+                      Doctors, Physiotherapists, Clinical Dieticians, and other roles complete the
+                      Collaborating Healthcare Professionals MoU form with witness details and
+                      thumbprint sign-off
                     </span>
                   </div>
                   <div className="flex items-start gap-2.5">
@@ -284,27 +292,107 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
               </p>
               <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#092E69]">
                 {signedNursePacket
-                  ? submittedIsNurse
-                    ? 'Nursing Application & Signed Documents Submitted'
-                    : 'Application & Signed Compliance Documents Submitted'
-                  : appRef && nursePacketToken && submittedNurseInfo
-                    ? submittedIsNurse
-                      ? 'Step 2: Review & Sign Nursing Department Documents'
-                      : 'Step 2: Review & Sign Compliance Documents'
-                    : 'Apply as a Healthcare Professional'}
+                  ? 'Nursing Application & Signed Documents Submitted'
+                  : signedCollaboratingMou
+                    ? 'Application & Signed MoU Submitted'
+                    : appRef && nursePacketToken && submittedNurseInfo
+                      ? submittedIsNurse
+                        ? 'Step 2: Review & Sign Nursing Department Documents'
+                        : 'Step 2: Collaborating Healthcare Professional MoU'
+                      : 'Apply as a Healthcare Professional'}
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
                 {signedNursePacket
                   ? 'Your application and thumbprint-signed compliance packet have been delivered directly to management.'
-                  : appRef && nursePacketToken && submittedNurseInfo
-                    ? submittedIsNurse
-                      ? 'Review all 3 documents — Staff Codes of Conduct, MOU & Undertaking, and your Registered Nurse Care Plan — then sign with your thumbprint.'
-                      : `Review both required documents for ${formatProfessionLabel(submittedNurseInfo.profession)} — Staff Codes of Conduct and MOU & Professional Undertaking — then sign with your thumbprint.`
-                    : 'Submit your qualifications, registration PIN, and supporting CV or licence below for administrative credential verification.'}
+                  : signedCollaboratingMou
+                    ? 'Your application, Memorandum of Understanding, witness details, and verified thumbprint have been delivered directly to management.'
+                    : appRef && nursePacketToken && submittedNurseInfo
+                      ? submittedIsNurse
+                        ? 'Review all 3 documents — Staff Codes of Conduct, MOU & Undertaking, and your Registered Nurse Care Plan — then sign with your thumbprint.'
+                        : `Complete the Memorandum of Understanding (MoU) for ${formatProfessionLabel(submittedNurseInfo.profession)} — read all 16 clauses, fill your details and optional witness, then sign with your thumbprint.`
+                      : 'Submit your qualifications, registration PIN, and supporting CV or licence below for administrative credential verification.'}
               </p>
             </div>
 
-            {appRef && signedNursePacket && submittedNurseInfo ? (
+            {appRef && signedCollaboratingMou && submittedNurseInfo ? (
+              <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#057D6E] font-bold text-base">
+                  <CheckCircle2 className="h-6 w-6 shrink-0" />
+                  <span>Collaborating Healthcare Professional MoU Submitted</span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2 rounded-lg border border-[#079D8B]/20 bg-white p-4 text-xs">
+                  <div>
+                    <p className="text-slate-500">Application Reference</p>
+                    <p className="font-mono font-bold text-[#092E69]">{appRef}</p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">MoU Packet Reference</p>
+                    <p className="font-mono font-bold text-[#092E69]">
+                      {signedCollaboratingMou.packet_reference}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Professional Category</p>
+                    <p className="font-semibold text-[#092E69]">
+                      {signedCollaboratingMou.mou.professional_category}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Registration</p>
+                    <p className="font-semibold text-slate-800">
+                      {signedCollaboratingMou.mou.professional_registration_number} (
+                      {signedCollaboratingMou.mou.professional_registration_body})
+                    </p>
+                  </div>
+                  {signedCollaboratingMou.mou.witness_full_name && (
+                    <div className="sm:col-span-2">
+                      <p className="text-slate-500">Witness Recorded</p>
+                      <p className="font-semibold text-slate-800">
+                        {signedCollaboratingMou.mou.witness_full_name}
+                        {signedCollaboratingMou.mou.witness_address_contact
+                          ? ` · ${signedCollaboratingMou.mou.witness_address_contact}`
+                          : ''}
+                      </p>
+                    </div>
+                  )}
+                  <div className="sm:col-span-2">
+                    <p className="text-slate-500">SHA-256 Verification Seal</p>
+                    <p className="font-mono text-[11px] text-slate-700 break-all">
+                      {signedCollaboratingMou.fingerprint_digest}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-700">
+                  Your signed <strong>Collaborating Healthcare Professionals MoU</strong> along with
+                  your verified thumbprint has been submitted directly to{' '}
+                  <strong className="text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong> through
+                  the portal. Management has been notified to review your application.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <DownloadCollaboratingMouButton
+                    applicationReference={appRef}
+                    packetReference={signedCollaboratingMou.packet_reference}
+                    phone={submittedNurseInfo.phone}
+                    email={submittedNurseInfo.email || null}
+                    qualifications={submittedNurseInfo.qualifications}
+                    mou={signedCollaboratingMou.mou}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppRef(null);
+                      setNursePacketToken(null);
+                      setSubmittedNurseInfo(null);
+                      setSignedNursePacket(null);
+                      setSignedCollaboratingMou(null);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-[#092E69] hover:bg-slate-50 cursor-pointer"
+                  >
+                    Return to Application Form
+                  </button>
+                </div>
+              </div>
+            ) : appRef && signedNursePacket && submittedNurseInfo ? (
               <div className="rounded-xl border border-[#079D8B]/30 bg-[#F2FBF9] p-6 space-y-4">
                 <div className="flex items-center gap-2 text-[#057D6E] font-bold text-base">
                   <CheckCircle2 className="h-6 w-6 shrink-0" />
@@ -379,20 +467,37 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                 </div>
               </div>
             ) : appRef && nursePacketToken && submittedNurseInfo ? (
-              <NurseOnboardingPacket
-                mode="sign"
-                profession={submittedNurseInfo.profession}
-                applicationReference={appRef}
-                nursePacketToken={nursePacketToken}
-                applicantName={submittedNurseInfo.applicantName}
-                phone={submittedNurseInfo.phone}
-                email={submittedNurseInfo.email || null}
-                qualifications={submittedNurseInfo.qualifications}
-                onSubmitted={(result) => {
-                  setSignedNursePacket(result);
-                  scrollCardTop();
-                }}
-              />
+              submittedIsNurse ? (
+                <NurseOnboardingPacket
+                  mode="sign"
+                  profession={submittedNurseInfo.profession}
+                  applicationReference={appRef}
+                  nursePacketToken={nursePacketToken}
+                  applicantName={submittedNurseInfo.applicantName}
+                  phone={submittedNurseInfo.phone}
+                  email={submittedNurseInfo.email || null}
+                  qualifications={submittedNurseInfo.qualifications}
+                  onSubmitted={(result) => {
+                    setSignedNursePacket(result);
+                    scrollCardTop();
+                  }}
+                />
+              ) : (
+                <CollaboratingProfessionalMouForm
+                  mode="sign"
+                  profession={submittedNurseInfo.profession}
+                  applicationReference={appRef}
+                  nursePacketToken={nursePacketToken}
+                  applicantName={submittedNurseInfo.applicantName}
+                  phone={submittedNurseInfo.phone}
+                  email={submittedNurseInfo.email || null}
+                  qualifications={submittedNurseInfo.qualifications}
+                  onSubmitted={(result) => {
+                    setSignedCollaboratingMou(result);
+                    scrollCardTop();
+                  }}
+                />
+              )
             ) : appRef ? (
               <div className="rounded-xl border border-[#079D8B]/30 bg-[#F3F7FA] p-6 space-y-3">
                 <div className="flex items-center gap-2 text-[#079D8B] font-bold">
@@ -516,16 +621,18 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                     <FileText className="h-4 w-4 text-[#079D8B] shrink-0 mt-0.5" />
                     <div className="space-y-2 leading-relaxed">
                       <p>
-                        <strong className="text-[#092E69]">Step 2 (2 Required Documents):</strong>{' '}
-                        After you fill this form and click{' '}
-                        <strong>Continue to Compliance Documents &amp; Thumbprint Sign-Off</strong>,
-                        you will read both <strong>Staff Codes of Conduct</strong> and{' '}
-                        <strong>MOU &amp; Professional Undertaking</strong>, complete your{' '}
-                        <strong>thumbprint sign-off</strong> online, and submit directly through the
-                        portal — no hardcopy required.
+                        <strong className="text-[#092E69]">
+                          Step 2 (Collaborating Healthcare Professionals MoU):
+                        </strong>{' '}
+                        Because you selected{' '}
+                        <strong>{formatProfessionLabel(form.profession)}</strong>, the next step
+                        opens the official{' '}
+                        <strong>Memorandum of Understanding (MoU)</strong> form (all 16 clauses)
+                        for you to fill your registration details, optional witness details, and
+                        complete your <strong>thumbprint sign-off</strong> online.
                       </p>
                       <p className="border-t border-[#079D8B]/20 pt-2 font-semibold text-[#092E69]">
-                        This document is confidential and property of Elis-McCorniel Consult Ltd.
+                        ELIS-McCORNIEL CONSULT LTD · Care with Dignity, Service with Excellence.
                       </p>
                     </div>
                   </div>
@@ -619,7 +726,7 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                         ? 'Saving Application...'
                         : isNurse
                           ? 'Continue to Nursing Documents & Thumbprint Sign-Off'
-                          : 'Continue to Compliance Documents & Thumbprint Sign-Off'}
+                          : 'Continue to MoU Form & Thumbprint Sign-Off'}
                   </button>
                 </div>
               </form>

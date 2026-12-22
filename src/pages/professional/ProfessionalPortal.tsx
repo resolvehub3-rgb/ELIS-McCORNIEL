@@ -12,6 +12,8 @@ import {
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
 import { BrandLogoSpinner } from '../../components/BrandLogoSpinner';
 import { NurseOnboardingPacket } from '../../components/NurseOnboardingPacket';
+import { CollaboratingProfessionalMouForm } from '../../components/CollaboratingProfessionalMouForm';
+import { isRegisteredNurseProfession } from '../../utils/nurseOnboardingDocs';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 import type {
@@ -648,13 +650,20 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
             </div>
           )}
 
-          {activeTab === 'nursing-docs' && (
-            <NurseOnboardingPacket
-              mode="portal"
-              profession={profession}
-              applicantName={staffProfile?.full_name}
-            />
-          )}
+          {activeTab === 'nursing-docs' &&
+            (isRegisteredNurseProfession(profession) ? (
+              <NurseOnboardingPacket
+                mode="portal"
+                profession={profession}
+                applicantName={staffProfile?.full_name}
+              />
+            ) : (
+              <CollaboratingProfessionalMouForm
+                mode="portal"
+                profession={profession}
+                applicantName={staffProfile?.full_name}
+              />
+            ))}
         </div>
       )}
 

@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /request-care
+Allow: /careers
+Disallow: /admin
+Disallow: /family
+Disallow: /professional
+Disallow: /portal
+Disallow: /activate
+Disallow: /family-activate
+Disallow: /api/
+
+Sitemap: https://www.elismccornielconsultltd.com/sitemap.xml

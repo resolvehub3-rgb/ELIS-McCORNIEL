@@ -7,9 +7,8 @@ import { createServer as createViteServer } from 'vite';
 import {
   createApiApp,
   getSeoContextFromSupabase,
-  resolveRequestBaseUrl,
 } from './src/server/app.js';
-import { buildSeoMetadata, injectSeoIntoHtml } from './src/utils/seo.js';
+import { CANONICAL_SITE_URL, buildSeoMetadata, injectSeoIntoHtml } from './src/utils/seo.js';
 
 dotenv.config();
 
@@ -83,7 +82,7 @@ async function startServer() {
         const { companySettings, services } = await getSeoContextFromSupabase();
         const seoMeta = buildSeoMetadata({
           pathname: req.path,
-          baseUrl: resolveRequestBaseUrl(req),
+          baseUrl: CANONICAL_SITE_URL,
           companySettings,
           services,
         });
@@ -105,7 +104,7 @@ async function startServer() {
         const { companySettings, services } = await getSeoContextFromSupabase();
         const seoMeta = buildSeoMetadata({
           pathname: req.path,
-          baseUrl: resolveRequestBaseUrl(req),
+          baseUrl: CANONICAL_SITE_URL,
           companySettings,
           services,
         });

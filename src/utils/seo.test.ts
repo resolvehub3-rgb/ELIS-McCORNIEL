@@ -170,15 +170,20 @@ test('buildRobotsTxt and buildSitemapXml list public routes and disallow private
   assert.equal(sitemap.includes('/admin'), false);
 });
 
-test('injectSeoIntoHtml updates head title, canonical, og tags, and JSON-LD cleanly', () => {
+test('injectSeoIntoHtml updates head title, canonical, og tags, crawler tags, hreflang, and JSON-LD cleanly', () => {
   const template = `<!doctype html><html><head><title>Old</title><meta name="description" content="Old" /></head><body></body></html>`;
   const seo = buildSeoMetadata({
     pathname: '/careers',
-    baseUrl: 'https://care.elismccorniel.com',
+    baseUrl: 'https://www.elismccornielconsultltd.com',
   });
   const result = injectSeoIntoHtml(template, seo);
-  assert.ok(result.includes('<title>Nurse &amp; Healthcare Recruitment | ELIS-McCORNIEL</title>'));
-  assert.ok(result.includes('<link rel="canonical" href="https://care.elismccorniel.com/careers" />'));
+  assert.ok(result.includes('<title>Nursing Recruitment &amp; Healthcare Jobs | ELIS-McCORNIEL</title>'));
+  assert.ok(result.includes('<link rel="canonical" href="https://www.elismccornielconsultltd.com/careers" />'));
+  assert.ok(result.includes('<link rel="alternate" hreflang="en-GH" href="https://www.elismccornielconsultltd.com/careers" />'));
+  assert.ok(result.includes('<meta name="googlebot" content="index, follow'));
+  assert.ok(result.includes('<meta name="bingbot" content="index, follow'));
+  assert.ok(result.includes('<meta property="og:image:alt" content='));
   assert.ok(result.includes('<script id="app-structured-data" type="application/ld+json">'));
+  assert.ok(result.includes('Elis-McCorniel Consult'));
   assert.equal(result.includes('<title>Old</title>'), false);
 });

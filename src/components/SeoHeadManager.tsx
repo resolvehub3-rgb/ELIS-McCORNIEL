@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import type { CompanySettings, ServiceDefinition } from '../types/database';
-import { buildSeoMetadata, safeJsonLdStringify } from '../utils/seo';
+import { CANONICAL_SITE_URL, buildSeoMetadata, safeJsonLdStringify } from '../utils/seo';
 
 interface SeoHeadManagerProps {
   path: string;
@@ -32,6 +32,19 @@ function upsertCanonicalLink(href: string): void {
   link.setAttribute('href', href);
 }
 
+function upsertAlternateHreflang(hreflang: string, href: string): void {
+  let link = document.head.querySelector(
+    `link[rel="alternate"][hreflang="${hreflang}"]`
+  ) as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'alternate');
+    link.setAttribute('hreflang', hreflang);
+    document.head.appendChild(link);
+  }
+  link.setAttribute('href', href);
+}
+
 function upsertJsonLdScript(data: Record<string, unknown>): void {
   let script = document.getElementById('app-structured-data') as HTMLScriptElement | null;
   if (!script) {
@@ -49,10 +62,9 @@ export const SeoHeadManager: React.FC<SeoHeadManagerProps> = ({
   services,
 }) => {
   useEffect(() => {
-    const baseUrl = window.location.origin;
     const seo = buildSeoMetadata({
       pathname: path,
-      baseUrl,
+      baseUrl: CANONICAL_SITE_URL,
       companySettings,
       services,
     });
@@ -61,8 +73,18 @@ export const SeoHeadManager: React.FC<SeoHeadManagerProps> = ({
 
     upsertMetaTag('name', 'description', seo.description);
     upsertMetaTag('name', 'keywords', seo.keywords);
+    upsertMetaTag('name', 'author', seo.ogSiteName);
+    upsertMetaTag('name', 'application-name', 'ELIS-McCORNIEL');
     upsertMetaTag('name', 'robots', seo.robots);
+    upsertMetaTag('name', 'googlebot', seo.robots);
+    upsertMetaTag('name', 'bingbot', seo.robots);
+    upsertMetaTag('name', 'geo.region', 'GH-AA');
+    upsertMetaTag('name', 'geo.placename', 'Accra, Ghana');
+
     upsertCanonicalLink(seo.canonicalUrl);
+    upsertAlternateHreflang('en', seo.canonicalUrl);
+    upsertAlternateHreflang('en-GH', seo.canonicalUrl);
+    upsertAlternateHreflang('x-default', seo.canonicalUrl);
 
     upsertMetaTag('property', 'og:type', seo.ogType);
     upsertMetaTag('property', 'og:site_name', seo.ogSiteName);
@@ -71,11 +93,14 @@ export const SeoHeadManager: React.FC<SeoHeadManagerProps> = ({
     upsertMetaTag('property', 'og:title', seo.ogTitle);
     upsertMetaTag('property', 'og:description', seo.ogDescription);
     upsertMetaTag('property', 'og:image', seo.ogImage);
+    upsertMetaTag('property', 'og:image:alt', seo.ogImageAlt);
 
     upsertMetaTag('name', 'twitter:card', seo.twitterCard);
+    upsertMetaTag('name', 'twitter:url', seo.canonicalUrl);
     upsertMetaTag('name', 'twitter:title', seo.twitterTitle);
     upsertMetaTag('name', 'twitter:description', seo.twitterDescription);
     upsertMetaTag('name', 'twitter:image', seo.twitterImage);
+    upsertMetaTag('name', 'twitter:image:alt', seo.twitterImageAlt);
 
     upsertJsonLdScript(seo.jsonLdGraph);
   }, [path, companySettings, services]);

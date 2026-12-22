@@ -26,16 +26,28 @@ export interface SeoMetadataResult {
   ogTitle: string;
   ogDescription: string;
   ogImage: string;
+  ogImageAlt: string;
   ogSiteName: string;
   ogLocale: string;
   twitterCard: 'summary_large_image';
   twitterTitle: string;
   twitterDescription: string;
   twitterImage: string;
+  twitterImageAlt: string;
   jsonLdGraph: Record<string, unknown>;
 }
 
 export const DEFAULT_BRAND_NAME = 'ELIS-McCORNIEL CONSULT LTD';
+export const CANONICAL_SITE_URL = 'https://www.elismccornielconsultltd.com';
+export const CANONICAL_DOMAIN_LABEL = 'www.elismccornielconsultltd.com';
+export const BRAND_ALTERNATE_NAMES = [
+  'Elis-McCorniel',
+  'Elis-McCorniel Consult',
+  'ELIS-McCORNIEL',
+  'ELIS-McCORNIEL CONSULT',
+  'ELIS-McCORNIEL CONSULT LTD',
+  CANONICAL_DOMAIN_LABEL,
+] as const;
 
 export const HOME_HEALTHCARE_FAQS: readonly FaqEntry[] = [
   {
@@ -190,10 +202,27 @@ function buildOrganizationEntity(
     '@type': ['MedicalOrganization', 'MedicalBusiness'],
     '@id': `${baseUrl}/#organization`,
     name: brandName,
+    alternateName: [...BRAND_ALTERNATE_NAMES],
     url: `${baseUrl}/`,
     description:
       companySettings?.about_overview?.trim() ||
-      'Coordinated home healthcare services including home nursing, medical doctor consultations, physiotherapy, clinical dietetics, hospital bedside support, and healthcare recruitment.',
+      'ELIS-McCORNIEL CONSULT LTD provides trusted home healthcare services, skilled home nursing care, medical doctor home consultations, physiotherapy, clinical dietetics, hospital bedside support, and nursing recruitment in Ghana.',
+    areaServed: [
+      { '@type': 'City', name: 'Accra' },
+      { '@type': 'AdministrativeArea', name: 'Greater Accra Region' },
+      { '@type': 'Country', name: 'Ghana' },
+    ],
+    knowsAbout: [
+      'Home Healthcare Services',
+      'Home Nursing Care',
+      'Nursing Recruitment',
+      'Registered Nurse Placement',
+      'Medical Doctor Home Consultations',
+      'Home Physiotherapy Services',
+      'Clinical Dietician Services',
+      '24-Hour Live-In Elderly Care',
+      'Hospital Bedside Care',
+    ],
     medicalSpecialty: [
       'Nursing',
       'PrimaryCare',
@@ -201,6 +230,7 @@ function buildOrganizationEntity(
       'DietNutrition',
       'Geriatric',
     ],
+    sameAs: [`${CANONICAL_SITE_URL}/`],
     logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
     image: `${baseUrl}/src/assets/images/hero_home_nursing_1796395292639.jpg`,
   };
@@ -298,30 +328,33 @@ export function buildSeoMetadata(params: {
   const addressCountryOrText = companySettings?.physical_address?.trim() || 'Ghana';
 
   if (pathname === '/request-care') {
-    const title = 'Request Home Healthcare & Nursing | ELIS-McCORNIEL';
+    const title = 'Request Home Healthcare Services | ELIS-McCORNIEL CONSULT';
     const description =
-      'Book home nursing, medical doctor consultations, physiotherapy, or 24-hour elderly care online with ELIS-McCORNIEL CONSULT LTD. Fast scheduling confirmation.';
+      'Book licensed home nursing, medical doctor home visits, physiotherapy, dietetics, or 24-hour elderly care online with ELIS-McCORNIEL CONSULT LTD.';
     const canonicalUrl = `${baseUrl}/request-care`;
     const ogImage = `${baseUrl}/src/assets/images/hero_doctor_consultation_1796395293180.jpg`;
+    const imageAlt = 'ELIS-McCORNIEL CONSULT LTD home healthcare doctor and nursing services';
 
     return {
       pathname,
       title,
       description,
       keywords:
-        'book home nurse, request home healthcare, medical doctor home visit, home physiotherapy booking, hospital bedside nurse, 24 hour elderly home care, ELIS-McCORNIEL',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1',
+        'Elis-McCorniel, Elis-McCorniel Consult, ELIS-McCORNIEL CONSULT LTD, elismccornielconsultltd.com, book home nurse, request home healthcare services, home nursing care Ghana, medical doctor home visit, home physiotherapy booking, hospital bedside nurse, 24 hour elderly home care',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       canonicalUrl,
       ogType: 'website',
       ogTitle: title,
       ogDescription: description,
       ogImage,
+      ogImageAlt: imageAlt,
       ogSiteName: brandName,
-      ogLocale: 'en_GB',
+      ogLocale: 'en_GH',
       twitterCard: 'summary_large_image',
       twitterTitle: title,
       twitterDescription: description,
       twitterImage: ogImage,
+      twitterImageAlt: imageAlt,
       jsonLdGraph: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -354,11 +387,12 @@ export function buildSeoMetadata(params: {
   }
 
   if (pathname === '/careers') {
-    const title = 'Nurse & Healthcare Recruitment | ELIS-McCORNIEL';
+    const title = 'Nursing Recruitment & Healthcare Jobs | ELIS-McCORNIEL';
     const description =
-      'Apply for registered nurse, medical doctor, physiotherapist, and dietician positions with ELIS-McCORNIEL CONSULT LTD. Verified clinical career opportunities.';
+      'Apply for nursing recruitment, registered nurse, doctor, physiotherapist, and dietician roles with ELIS-McCORNIEL CONSULT LTD in Accra, Ghana.';
     const canonicalUrl = `${baseUrl}/careers`;
     const ogImage = `${baseUrl}/src/assets/images/careers_team_backdrop_1796399642629.jpg`;
+    const imageAlt = 'ELIS-McCORNIEL CONSULT LTD nursing recruitment and healthcare clinical team';
 
     const jobPostings = CLINICAL_JOB_OPENINGS.map((job) => ({
       '@type': 'JobPosting',
@@ -369,6 +403,7 @@ export function buildSeoMetadata(params: {
       hiringOrganization: {
         '@type': 'Organization',
         name: brandName,
+        alternateName: [...BRAND_ALTERNATE_NAMES],
         sameAs: `${baseUrl}/`,
         logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
       },
@@ -380,7 +415,7 @@ export function buildSeoMetadata(params: {
           streetAddress: addressCountryOrText,
         },
       },
-      industry: 'Home Healthcare & Clinical Services',
+      industry: 'Home Healthcare Services & Nursing Recruitment',
       occupationalCategory:
         job.professionCode === 'nurse'
           ? 'Registered Nurses'
@@ -398,19 +433,21 @@ export function buildSeoMetadata(params: {
       title,
       description,
       keywords:
-        'nurse recruitment, registered nurse jobs, home care nurse hiring, healthcare recruitment, medical doctor vacancies, physiotherapist jobs, clinical dietician recruitment',
-      robots: 'index, follow, max-image-preview:large, max-snippet:-1',
+        'Elis-McCorniel, Elis-McCorniel Consult, ELIS-McCORNIEL CONSULT LTD, elismccornielconsultltd.com, nursing recruitment, nurse recruitment Ghana, registered nurse jobs Accra, home care nurse hiring, healthcare recruitment, medical doctor vacancies, physiotherapist jobs, clinical dietician recruitment',
+      robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       canonicalUrl,
       ogType: 'website',
       ogTitle: title,
       ogDescription: description,
       ogImage,
+      ogImageAlt: imageAlt,
       ogSiteName: brandName,
-      ogLocale: 'en_GB',
+      ogLocale: 'en_GH',
       twitterCard: 'summary_large_image',
       twitterTitle: title,
       twitterDescription: description,
       twitterImage: ogImage,
+      twitterImageAlt: imageAlt,
       jsonLdGraph: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -466,6 +503,8 @@ export function buildSeoMetadata(params: {
     const canonicalUrl = `${baseUrl}${pathname}`;
     const ogImage = `${baseUrl}/src/assets/images/portal_login_backdrop_1796398771289.jpg`;
 
+    const imageAlt = 'ELIS-McCORNIEL CONSULT LTD secure staff and family portal';
+
     return {
       pathname,
       title: portalTitle,
@@ -477,12 +516,14 @@ export function buildSeoMetadata(params: {
       ogTitle: portalTitle,
       ogDescription: description,
       ogImage,
+      ogImageAlt: imageAlt,
       ogSiteName: brandName,
-      ogLocale: 'en_GB',
+      ogLocale: 'en_GH',
       twitterCard: 'summary_large_image',
       twitterTitle: portalTitle,
       twitterDescription: description,
       twitterImage: ogImage,
+      twitterImageAlt: imageAlt,
       jsonLdGraph: {
         '@context': 'https://schema.org',
         '@type': 'WebApplication',
@@ -495,30 +536,33 @@ export function buildSeoMetadata(params: {
   }
 
   // Default Home Route (`/`)
-  const title = 'ELIS-McCORNIEL | Home Healthcare & Nursing Services';
+  const title = 'ELIS-McCORNIEL CONSULT | Home Healthcare & Nursing Services';
   const description =
-    'Trusted home healthcare, skilled nursing care, medical doctor visits, physiotherapy, and dietician services coordinated by ELIS-McCORNIEL CONSULT LTD.';
+    'Trusted home healthcare services, skilled nursing care, doctor visits, physiotherapy, and nursing recruitment by ELIS-McCORNIEL CONSULT LTD in Ghana.';
   const canonicalUrl = `${baseUrl}/`;
   const ogImage = `${baseUrl}/src/assets/images/hero_home_nursing_1796395292639.jpg`;
+  const imageAlt = 'ELIS-McCORNIEL CONSULT LTD home nursing and healthcare services';
 
   return {
     pathname: '/',
     title,
     description,
     keywords:
-      'home healthcare services, home nursing care, nurse recruitment, medical doctor home consultations, physiotherapy at home, clinical dietician, 24 hour elderly care, hospital bedside care, ELIS-McCORNIEL CONSULT LTD',
+      'Elis-McCorniel, Elis-McCorniel Consult, ELIS-McCORNIEL CONSULT LTD, elismccornielconsultltd.com, home healthcare services, home healthcare Ghana, home nursing care, nursing recruitment, nurse recruitment Ghana, medical doctor home consultations, physiotherapy at home, clinical dietician, 24 hour elderly care, hospital bedside care',
     robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     canonicalUrl,
     ogType: 'website',
     ogTitle: title,
     ogDescription: description,
     ogImage,
+    ogImageAlt: imageAlt,
     ogSiteName: brandName,
-    ogLocale: 'en_GB',
+    ogLocale: 'en_GH',
     twitterCard: 'summary_large_image',
     twitterTitle: title,
     twitterDescription: description,
     twitterImage: ogImage,
+    twitterImageAlt: imageAlt,
     jsonLdGraph: {
       '@context': 'https://schema.org',
       '@graph': [
@@ -527,6 +571,9 @@ export function buildSeoMetadata(params: {
           '@id': `${baseUrl}/#website`,
           url: `${baseUrl}/`,
           name: brandName,
+          alternateName: [...BRAND_ALTERNATE_NAMES],
+          inLanguage: 'en-GH',
+          description,
           publisher: { '@id': `${baseUrl}/#organization` },
         },
         orgEntity,
@@ -610,19 +657,33 @@ export function injectSeoIntoHtml(html: string, seo: SeoMetadataResult): string 
   const seoHeadTags = [
     `<meta name="description" content="${escapeHtmlAttr(seo.description)}" />`,
     `<meta name="keywords" content="${escapeHtmlAttr(seo.keywords)}" />`,
+    `<meta name="author" content="${escapeHtmlAttr(seo.ogSiteName)}" />`,
+    `<meta name="application-name" content="ELIS-McCORNIEL" />`,
     `<meta name="robots" content="${escapeHtmlAttr(seo.robots)}" />`,
+    `<meta name="googlebot" content="${escapeHtmlAttr(seo.robots)}" />`,
+    `<meta name="bingbot" content="${escapeHtmlAttr(seo.robots)}" />`,
+    `<meta name="geo.region" content="GH-AA" />`,
+    `<meta name="geo.placename" content="Accra, Ghana" />`,
     `<link rel="canonical" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
+    `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
+    `<link rel="alternate" hreflang="en-GH" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
     `<meta property="og:type" content="${seo.ogType}" />`,
     `<meta property="og:site_name" content="${escapeHtmlAttr(seo.ogSiteName)}" />`,
     `<meta property="og:locale" content="${escapeHtmlAttr(seo.ogLocale)}" />`,
+    `<meta property="og:locale:alternate" content="en_GB" />`,
+    `<meta property="og:locale:alternate" content="en_US" />`,
     `<meta property="og:url" content="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
     `<meta property="og:title" content="${escapeHtmlAttr(seo.ogTitle)}" />`,
     `<meta property="og:description" content="${escapeHtmlAttr(seo.ogDescription)}" />`,
     `<meta property="og:image" content="${escapeHtmlAttr(seo.ogImage)}" />`,
+    `<meta property="og:image:alt" content="${escapeHtmlAttr(seo.ogImageAlt)}" />`,
     `<meta name="twitter:card" content="${seo.twitterCard}" />`,
+    `<meta name="twitter:url" content="${escapeHtmlAttr(seo.canonicalUrl)}" />`,
     `<meta name="twitter:title" content="${escapeHtmlAttr(seo.twitterTitle)}" />`,
     `<meta name="twitter:description" content="${escapeHtmlAttr(seo.twitterDescription)}" />`,
     `<meta name="twitter:image" content="${escapeHtmlAttr(seo.twitterImage)}" />`,
+    `<meta name="twitter:image:alt" content="${escapeHtmlAttr(seo.twitterImageAlt)}" />`,
     `<script id="app-structured-data" type="application/ld+json">${safeJsonLdStringify(seo.jsonLdGraph)}</script>`,
   ].join('\n    ');
 
@@ -637,12 +698,11 @@ export function injectSeoIntoHtml(html: string, seo: SeoMetadataResult): string 
 
   // Strip static placeholder tags that will be cleanly re-emitted
   updated = updated
-    .replace(/<meta\s+name=["']description["'][\s\S]*?\/>/gi, '')
-    .replace(/<meta\s+name=["']keywords["'][\s\S]*?\/>/gi, '')
-    .replace(/<meta\s+name=["']robots["'][\s\S]*?\/>/gi, '')
+    .replace(/<meta\s+name=["'](?:description|keywords|author|application-name|robots|googlebot|bingbot|geo\.region|geo\.placename)["'][\s\S]*?\/>/gi, '')
     .replace(/<link\s+rel=["']canonical["'][\s\S]*?\/>/gi, '')
-    .replace(/<meta\s+property=["']og:(?:type|site_name|locale|url|title|description|image)["'][\s\S]*?\/>/gi, '')
-    .replace(/<meta\s+name=["']twitter:(?:card|title|description|image)["'][\s\S]*?\/>/gi, '')
+    .replace(/<link\s+rel=["']alternate["']\s+hreflang=["'][^"']+["'][\s\S]*?\/>/gi, '')
+    .replace(/<meta\s+property=["']og:(?:type|site_name|locale|locale:alternate|url|title|description|image|image:alt)["'][\s\S]*?\/>/gi, '')
+    .replace(/<meta\s+name=["']twitter:(?:card|url|title|description|image|image:alt)["'][\s\S]*?\/>/gi, '')
     .replace(/<script[^>]*id=["']app-structured-data["'][^>]*>[\s\S]*?<\/script>/gi, '');
 
   return updated.replace('</head>', `    ${seoHeadTags}\n  </head>`);

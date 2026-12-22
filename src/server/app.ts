@@ -32,6 +32,7 @@ import {
   type NurseComplianceMeta,
 } from '../utils/nurseOnboardingDocs.js';
 import {
+  CANONICAL_SITE_URL,
   buildRobotsTxt,
   buildSitemapXml,
   resolveBaseUrl,
@@ -149,10 +150,24 @@ export function resolveRequestBaseUrl(req: Request): string {
   const vercelFallbackHost =
     process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || process.env.VERCEL_URL?.trim();
 
+  const host = forwardedHost || req.get('host') || vercelFallbackHost;
+  const isLocalOrPreviewHost =
+    !host ||
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) ||
+    /\.run\.app$/i.test(host);
+  const isLocalOrPreviewAppUrl =
+    !rawAppUrl ||
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(rawAppUrl) ||
+    /^https?:\/\/[^/]*\.run\.app(\/|$)/i.test(rawAppUrl);
+
+  if (!isVercel && isLocalOrPreviewAppUrl && isLocalOrPreviewHost) {
+    return CANONICAL_SITE_URL;
+  }
+
   return resolveBaseUrl({
     appUrl: effectiveAppUrl,
     protocol: forwardedProto || req.protocol || (isVercel ? 'https' : 'http'),
-    host: forwardedHost || req.get('host') || vercelFallbackHost,
+    host,
   });
 }
 

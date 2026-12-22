@@ -782,7 +782,9 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
               </div>
             ) : (
               <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2 text-[11px] text-slate-500">
-                No structured Terms &amp; Conditions recorded on this earlier request.
+                {req.general_service_required.trim().toLowerCase() === 'home nursing care'
+                  ? 'No structured Terms & Conditions recorded on this earlier request.'
+                  : `Terms & Conditions (Sections A–D) are not required for ${req.general_service_required}.`}
               </p>
             )}
 

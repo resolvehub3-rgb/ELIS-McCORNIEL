@@ -194,6 +194,14 @@ const ALL_FEEDING_OPTIONS = [...LIVE_IN_FEEDING_OPTIONS, ...LIVE_OUT_FEEDING_OPT
 const TERMS_EMBED_START = '<!--EMC_TERMS_JSON:';
 const TERMS_EMBED_END = ':END_EMC_TERMS-->';
 
+export const HOME_NURSING_SERVICE_NAME = 'Home Nursing Care';
+
+export function serviceRequiresTermsAndConditions(
+  service: string | null | undefined
+): boolean {
+  return typeof service === 'string' && service.trim().toLowerCase() === HOME_NURSING_SERVICE_NAME.toLowerCase();
+}
+
 export function isShiftRequired(value: unknown): value is ShiftRequiredOption {
   return value === 'live_in_24h' || value === 'live_out_12h';
 }

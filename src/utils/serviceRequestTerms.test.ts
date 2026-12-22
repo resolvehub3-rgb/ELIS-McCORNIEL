@@ -7,6 +7,7 @@ import {
   formatTermsInlineSummary,
   getMissingTermsSections,
   mapTermsToArrangementType,
+  serviceRequiresTermsAndConditions,
   stripEmbeddedTermsFromNotes,
   validateServiceRequestTerms,
 } from './serviceRequestTerms';
@@ -168,4 +169,20 @@ test('extractServiceRequestTerms prefers terms_and_conditions column over fallba
     additional_notes: embedTermsInNotesFallback('Note', fallback.record),
   });
   assert.deepEqual(extracted, primary.record);
+});
+
+test('serviceRequiresTermsAndConditions returns true only for Home Nursing Care', () => {
+  assert.equal(serviceRequiresTermsAndConditions('Home Nursing Care'), true);
+  assert.equal(serviceRequiresTermsAndConditions('  home nursing care  '), true);
+
+  assert.equal(serviceRequiresTermsAndConditions('Medical Doctor Consultation'), false);
+  assert.equal(serviceRequiresTermsAndConditions('Physiotherapy & Rehabilitation'), false);
+  assert.equal(serviceRequiresTermsAndConditions('Dietician & Nutrition Services'), false);
+  assert.equal(serviceRequiresTermsAndConditions('Hospital Care (Day / Night)'), false);
+  assert.equal(serviceRequiresTermsAndConditions('Day & Night Rotational Care'), false);
+  assert.equal(serviceRequiresTermsAndConditions('24-Hour Live-In Care'), false);
+  assert.equal(serviceRequiresTermsAndConditions('Recurring Home Healthcare'), false);
+  assert.equal(serviceRequiresTermsAndConditions(''), false);
+  assert.equal(serviceRequiresTermsAndConditions(null), false);
+  assert.equal(serviceRequiresTermsAndConditions(undefined), false);
 });

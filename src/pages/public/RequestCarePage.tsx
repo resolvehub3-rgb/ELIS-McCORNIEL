@@ -124,8 +124,8 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
                 Care Arrangement Request
               </h2>
               <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
-                Complete your booking details first, then review Terms &amp; Conditions to receive a
-                coordination reference upon submission.
+                Complete your booking details below. Home Nursing Care requests also include
+                preferred shift, working days, gender, and feeding terms.
               </p>
             </div>
             <ServiceRequestForm />

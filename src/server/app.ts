@@ -43,7 +43,9 @@ import {
   embedTermsInNotesFallback,
   extractServiceRequestTerms,
   formatTermsInlineSummary,
+  serviceRequiresTermsAndConditions,
   validateServiceRequestTerms,
+  type ServiceRequestTermsRecord,
 } from '../utils/serviceRequestTerms.js';
 import {
   buildAgreementWhatsAppMessage,
@@ -474,14 +476,18 @@ export function createApiApp(): Express {
       });
     }
 
-    const termsValidation = validateServiceRequestTerms(body.terms_and_conditions);
-    if (!termsValidation.ok) {
-      return res.status(400).json({
-        error: termsValidation.error,
-      });
+    const requiresTerms = serviceRequiresTermsAndConditions(body.general_service_required);
+    let validatedTerms: ServiceRequestTermsRecord | null = null;
+    if (requiresTerms) {
+      const termsValidation = validateServiceRequestTerms(body.terms_and_conditions);
+      if (!termsValidation.ok) {
+        return res.status(400).json({
+          error: termsValidation.error,
+        });
+      }
+      validatedTerms = termsValidation.record;
     }
-    const validatedTerms = termsValidation.record;
-    const termsSummary = formatTermsInlineSummary(validatedTerms);
+    const termsSummary = validatedTerms ? formatTermsInlineSummary(validatedTerms) : '';
 
     const requestReference = generateReferenceCode('EMC-REQ');
     const cleanUserNotes = body.additional_notes?.trim() || null;
@@ -522,7 +528,9 @@ export function createApiApp(): Express {
       preferred_date: rowPayload.preferred_date,
       preferred_time: rowPayload.preferred_time,
       general_care_requirements: rowPayload.general_care_requirements,
-      additional_notes: embedTermsInNotesFallback(cleanUserNotes, validatedTerms),
+      additional_notes: validatedTerms
+        ? embedTermsInNotesFallback(cleanUserNotes, validatedTerms)
+        : cleanUserNotes,
       privacy_consent_accepted: true,
       status: 'pending' as const,
     };

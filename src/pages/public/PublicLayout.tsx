@@ -5,6 +5,24 @@ import { AnimatedHamburgerIcon } from '../../components/AnimatedHamburgerIcon';
 import { BrandMark } from '../../components/BrandMark';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import type { CompanySettings } from '../../types/database';
+import { OFFICIAL_INSTAGRAM_HANDLE, OFFICIAL_INSTAGRAM_URL } from '../../utils/seo';
+
+const InstagramMark: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+  </svg>
+);
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -360,6 +378,18 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                     {companySettings?.email_public || 'Email awaiting configuration'}
                   </p>
                 </div>
+                <div className="pt-2">
+                  <a
+                    href={OFFICIAL_INSTAGRAM_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Follow Elis McCorniel Consult Ltd on Instagram (${OFFICIAL_INSTAGRAM_HANDLE})`}
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:border-[#F3DB16]/60 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] transition-colors"
+                  >
+                    <InstagramMark className="h-4 w-4 text-[#F3DB16] shrink-0" />
+                    <span>{OFFICIAL_INSTAGRAM_HANDLE}</span>
+                  </a>
+                </div>
                 <div className="pt-3 border-t border-white/15">
                   <a
                     href="/portal/login"
@@ -390,7 +420,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 · Managed by {companySettings?.manager_name || 'Francis Elikem Kosi Mawusi'}.
               </span>
             </p>
-            <p>Operational Timezone: {companySettings?.operational_timezone || 'Africa/Accra'}</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {minimalFooter && (
+                <a
+                  href={OFFICIAL_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow Elis McCorniel Consult Ltd on Instagram (${OFFICIAL_INSTAGRAM_HANDLE})`}
+                  className="inline-flex items-center gap-1.5 font-semibold text-slate-200 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F3DB16] rounded transition-colors"
+                >
+                  <InstagramMark className="h-3.5 w-3.5 text-[#F3DB16] shrink-0" />
+                  <span>{OFFICIAL_INSTAGRAM_HANDLE}</span>
+                </a>
+              )}
+              <p>Operational Timezone: {companySettings?.operational_timezone || 'Africa/Accra'}</p>
+            </div>
           </div>
         </div>
       </footer>

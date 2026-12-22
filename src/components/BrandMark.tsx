@@ -27,6 +27,9 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
       <img
         src={logoUrl || '/assets/aistudio/Elikem_10cb03e0.png'}
         alt={companyName}
+        width={36}
+        height={36}
+        decoding="async"
         referrerPolicy="no-referrer"
         className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-lg object-contain bg-white"
       />

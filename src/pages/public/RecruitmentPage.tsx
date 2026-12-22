@@ -154,6 +154,8 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
           src="/src/assets/images/careers_team_backdrop_1796399642629.jpg"
           alt=""
           aria-hidden="true"
+          decoding="async"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover object-center"
         />
@@ -200,6 +202,8 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
                 <img
                   src="/src/assets/images/hero_home_nursing_1796395292639.jpg"
                   alt="Home care nurse reviewing patient care plan"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover object-center"
                 />

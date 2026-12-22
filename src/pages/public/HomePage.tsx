@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
   HeartPulse,
   Pause,
   Play,
@@ -20,7 +21,11 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import type { CompanySettings, MediaAsset, ServiceDefinition, ServicePriceRule, StaffProfile } from '../../types/database';
-import { HOME_HEALTHCARE_FAQS } from '../../utils/seo';
+import {
+  HOME_HEALTHCARE_FAQS,
+  OFFICIAL_INSTAGRAM_HANDLE,
+  OFFICIAL_INSTAGRAM_URL,
+} from '../../utils/seo';
 import { ServiceRequestForm } from './ServiceRequestForm';
 
 interface HomePageProps {
@@ -260,6 +265,9 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
               <img
                 src={s.image}
                 alt={s.alt}
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={idx === 0 ? 'high' : 'low'}
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover object-center"
               />
@@ -644,7 +652,9 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                     {staff.photo_url ? (
                       <img
                         src={staff.photo_url}
-                        alt={staff.full_name}
+                        alt={staff.profession ? `${staff.full_name} — ${staff.profession}` : staff.full_name}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover"
                       />
@@ -731,6 +741,7 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                         src={item.thumbnail_url}
                         alt={item.title}
                         loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
                       />
@@ -953,6 +964,42 @@ export const HomePage: React.FC<HomePageProps> = ({ companySettings, onNavigate 
                   {sendingContact ? 'Sending...' : 'Send Enquiry'}
                 </button>
               </form>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-7">
+              <p className="text-xs font-semibold text-[#079D8B]">Official Social Profile</p>
+              <h3 className="mt-1 text-lg font-bold text-[#092E69]">Connect on Instagram</h3>
+              <p className="mt-1.5 text-sm text-slate-600">
+                Follow Elis McCorniel Consult Ltd for official updates and announcements.
+              </p>
+              <a
+                href={OFFICIAL_INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Follow Elis McCorniel Consult Ltd on Instagram (${OFFICIAL_INSTAGRAM_HANDLE})`}
+                className="mt-4 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F3F7FA] px-4 py-3 text-sm font-semibold text-[#092E69] hover:border-[#079D8B] hover:bg-[#EAF7F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#079D8B] transition-colors"
+              >
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#092E69] text-[#F3DB16]">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className="h-4 w-4"
+                    >
+                      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                    </svg>
+                  </span>
+                  <span className="truncate">{OFFICIAL_INSTAGRAM_HANDLE}</span>
+                </span>
+                <ExternalLink className="h-4 w-4 shrink-0 text-[#079D8B]" aria-hidden="true" />
+              </a>
             </div>
           </div>
         </div>

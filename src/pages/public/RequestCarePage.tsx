@@ -15,6 +15,8 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
           src="/src/assets/images/hero_doctor_consultation_1796395293180.jpg"
           alt=""
           aria-hidden="true"
+          decoding="async"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover object-center"
         />
@@ -59,6 +61,8 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
                 <img
                   src="/src/assets/images/hero_elderly_family_care_1796395293766.jpg"
                   alt="Care nurse assisting an elderly patient walking along a home veranda"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover object-center"
                 />

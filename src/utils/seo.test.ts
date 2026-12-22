@@ -8,6 +8,7 @@ import {
   HOME_HEALTHCARE_FAQS,
   injectSeoIntoHtml,
   normalizePathname,
+  OFFICIAL_INSTAGRAM_URL,
   resolveBaseUrl,
   safeJsonLdStringify,
 } from './seo';
@@ -89,6 +90,7 @@ test('home route hydrates real Supabase companySettings and services into JSON-L
   const unconfiguredOrg = unconfiguredGraph.find((item) => item['@id'] === 'https://care.elismccorniel.com/#organization')!;
   assert.equal('telephone' in unconfiguredOrg, false);
   assert.equal('address' in unconfiguredOrg, false);
+  assert.deepEqual(unconfiguredOrg.sameAs, [OFFICIAL_INSTAGRAM_URL]);
 
   const settings: CompanySettings = {
     id: 'cs-1',
@@ -185,5 +187,6 @@ test('injectSeoIntoHtml updates head title, canonical, og tags, crawler tags, hr
   assert.ok(result.includes('<meta property="og:image:alt" content='));
   assert.ok(result.includes('<script id="app-structured-data" type="application/ld+json">'));
   assert.ok(result.includes('Elis-McCorniel Consult'));
+  assert.ok(result.includes(OFFICIAL_INSTAGRAM_URL));
   assert.equal(result.includes('<title>Old</title>'), false);
 });

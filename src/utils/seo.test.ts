@@ -1,16 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   buildAiCatalogJson,
   buildLlmsTxt,
   buildRobotsTxt,
   buildSeoMetadata,
   buildSitemapXml,
+  CANONICAL_SITE_URL,
   CLINICAL_JOB_OPENINGS,
   HOME_HEALTHCARE_FAQS,
   injectSeoIntoHtml,
   normalizePathname,
   OFFICIAL_ADDRESS,
+  OFFICIAL_ADDRESS_DISPLAY,
   OFFICIAL_INSTAGRAM_URL,
   OFFICIAL_TELEPHONE,
   OFFICIAL_TIKTOK_URL,
@@ -246,5 +249,89 @@ test('buildLlmsTxt and buildAiCatalogJson emit valid ARD v1.0 discovery resource
     assert.match(entry.identifier, /^urn:air:elismccornielconsultltd\.com:/);
     assert.ok(entry.url.startsWith('https://www.elismccornielconsultltd.com/'));
     assert.equal(entry.url.includes('/admin'), false);
+  }
+});
+
+test('static index.html #organization JSON-LD exactly matches dynamic buildSeoMetadata output', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const scriptMatches = [
+    ...html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi),
+  ];
+  assert.equal(scriptMatches.length, 1, 'Expected exactly one JSON-LD script in index.html');
+  const parsed = JSON.parse(scriptMatches[0][1].trim()) as {
+    '@graph': Array<Record<string, unknown>>;
+  };
+  const staticOrgs = parsed['@graph'].filter(
+    (node) => node['@id'] === `${CANONICAL_SITE_URL}/#organization`
+  );
+  assert.equal(staticOrgs.length, 1, 'Expected exactly one #organization entity in index.html');
+
+  const dynamicHome = buildSeoMetadata({
+    pathname: '/',
+    baseUrl: CANONICAL_SITE_URL,
+    companySettings: null,
+  });
+  const dynamicGraph = dynamicHome.jsonLdGraph['@graph'] as Array<Record<string, unknown>>;
+  const dynamicOrgs = dynamicGraph.filter(
+    (node) => node['@id'] === `${CANONICAL_SITE_URL}/#organization`
+  );
+  assert.equal(dynamicOrgs.length, 1, 'Expected exactly one #organization entity in dynamic home');
+  assert.deepEqual(staticOrgs[0], dynamicOrgs[0]);
+  assert.equal('priceRange' in staticOrgs[0], false);
+});
+
+test('companySettings containing GO-0923-7545 or local phone format preserves full confirmed address and E.164 telephone', () => {
+  const partialSettings: CompanySettings = {
+    id: 'cs-live',
+    company_name: 'ELIS-McCORNIEL CONSULT LTD',
+    manager_name: 'Francis Elikem Kosi Mawusi',
+    tagline: null,
+    about_overview: null,
+    vision: null,
+    mission: null,
+    core_values: null,
+    healthcare_approach: null,
+    professional_standards: null,
+    phone_primary: '055 453 0752',
+    phone_secondary: null,
+    email_public: null,
+    physical_address: OFFICIAL_ADDRESS_DISPLAY,
+    registration_number: null,
+    license_number: null,
+    logo_url: null,
+    operational_timezone: 'Africa/Accra',
+    sasusync_sender_id: null,
+    sasusync_mode: 'sandbox',
+    sasusync_low_balance_alert: false,
+    sasusync_last_balance_note: null,
+    configuration_status: 'active',
+  };
+
+  for (const pathname of ['/', '/request-care', '/careers']) {
+    const seo = buildSeoMetadata({
+      pathname,
+      baseUrl: CANONICAL_SITE_URL,
+      companySettings: partialSettings,
+    });
+    const graph = seo.jsonLdGraph['@graph'] as Array<Record<string, unknown>>;
+    const orgs = graph.filter((item) => item['@id'] === `${CANONICAL_SITE_URL}/#organization`);
+    assert.equal(orgs.length, 1, `Expected 1 #organization node on ${pathname}`);
+    assert.equal(orgs[0].telephone, OFFICIAL_TELEPHONE);
+    assert.deepEqual(orgs[0].address, OFFICIAL_ADDRESS);
+    assert.equal('priceRange' in orgs[0], false);
+    assert.deepEqual(orgs[0].sameAs, [
+      `${CANONICAL_SITE_URL}/`,
+      OFFICIAL_INSTAGRAM_URL,
+      OFFICIAL_TIKTOK_URL,
+    ]);
+
+    if (pathname === '/careers') {
+      const jobs = graph.filter((item) => item['@type'] === 'JobPosting');
+      assert.ok(jobs.length > 0);
+      for (const job of jobs) {
+        const place = job.jobLocation as { address: Record<string, string> };
+        assert.deepEqual(place.address, OFFICIAL_ADDRESS);
+      }
+    }
   }
 });

@@ -210,6 +210,38 @@ function buildAbsoluteImageUrl(baseUrl: string, imagePath: string | null | undef
   return `${baseUrl}${normalizedPath}`;
 }
 
+function resolveOfficialTelephone(rawPhone?: string | null): string {
+  const trimmed = rawPhone?.trim();
+  if (!trimmed) return OFFICIAL_TELEPHONE;
+  const compact = trimmed.replace(/[\s()-]/g, '');
+  if (compact === '0554530752' || compact === '233554530752' || compact === '+233554530752') {
+    return OFFICIAL_TELEPHONE;
+  }
+  return trimmed;
+}
+
+function resolveOfficialPostalAddress(rawAddress?: string | null): Record<string, string> {
+  const trimmed = rawAddress?.trim();
+  if (!trimmed) {
+    return { ...OFFICIAL_ADDRESS };
+  }
+  const normalizedUpper = trimmed.toUpperCase();
+  if (normalizedUpper.includes('GO-0923-7545')) {
+    const isExactConfirmedDisplay =
+      normalizedUpper === OFFICIAL_ADDRESS.streetAddress.toUpperCase() ||
+      normalizedUpper === OFFICIAL_ADDRESS_DISPLAY.toUpperCase() ||
+      normalizedUpper.replace(/\s+/g, ' ') === 'GO-0923-7545, SHAI OSUDOKU, GREATER ACCRA';
+    return {
+      ...OFFICIAL_ADDRESS,
+      streetAddress: isExactConfirmedDisplay ? OFFICIAL_ADDRESS.streetAddress : trimmed,
+    };
+  }
+  return {
+    '@type': 'PostalAddress',
+    streetAddress: trimmed,
+  };
+}
+
 function buildOrganizationEntity(
   baseUrl: string,
   companySettings: CompanySettings | null
@@ -248,13 +280,8 @@ function buildOrganizationEntity(
       'Geriatric',
     ],
     sameAs: [`${baseUrl}/`, ...OFFICIAL_SOCIAL_PROFILE_URLS],
-    telephone: companySettings?.phone_primary?.trim() || OFFICIAL_TELEPHONE,
-    address: companySettings?.physical_address?.trim()
-      ? {
-          '@type': 'PostalAddress',
-          streetAddress: companySettings.physical_address.trim(),
-        }
-      : { ...OFFICIAL_ADDRESS },
+    telephone: resolveOfficialTelephone(companySettings?.phone_primary),
+    address: resolveOfficialPostalAddress(companySettings?.physical_address),
     logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
     image: `${baseUrl}/src/assets/images/hero_home_nursing_1796395292639.jpg`,
   };
@@ -340,7 +367,10 @@ export function buildSeoMetadata(params: {
   const companySettings = params.companySettings ?? null;
   const brandName = companySettings?.company_name?.trim() || DEFAULT_BRAND_NAME;
   const orgEntity = buildOrganizationEntity(baseUrl, companySettings);
-  const addressCountryOrText = companySettings?.physical_address?.trim() || 'Ghana';
+  const jobPostalAddress = {
+    addressCountry: 'GH',
+    ...resolveOfficialPostalAddress(companySettings?.physical_address),
+  };
 
   if (pathname === '/request-care') {
     const title = 'Request Home Healthcare Services | ELIS-McCORNIEL CONSULT';
@@ -425,11 +455,7 @@ export function buildSeoMetadata(params: {
       },
       jobLocation: {
         '@type': 'Place',
-        address: {
-          '@type': 'PostalAddress',
-          addressCountry: 'GH',
-          streetAddress: addressCountryOrText,
-        },
+        address: jobPostalAddress,
       },
       industry: 'Home Healthcare Services & Nursing Recruitment',
       occupationalCategory:

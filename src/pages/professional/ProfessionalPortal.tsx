@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
+import { BrandLogoSpinner } from '../../components/BrandLogoSpinner';
 import { NurseOnboardingPacket } from '../../components/NurseOnboardingPacket';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
@@ -320,8 +321,11 @@ export const ProfessionalPortal: React.FC<ProfessionalPortalProps> = ({ onNaviga
       )}
 
       {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">
-          Loading professional workspace...
+        <div className="rounded-xl border border-slate-200 bg-white">
+          <BrandLogoSpinner
+            variant="inline"
+            label="Loading professional workspace..."
+          />
         </div>
       ) : (
         <div className="space-y-6">

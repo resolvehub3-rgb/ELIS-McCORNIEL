@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { BrandMark } from '../../components/BrandMark';
+import { BrandLogoSpinner } from '../../components/BrandLogoSpinner';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../lib/supabase';
 
@@ -225,6 +226,19 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#092E69] flex flex-col justify-between py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
+      {submitting && (
+        <BrandLogoSpinner
+          variant="overlay"
+          label={
+            activeMode === 'bootstrap'
+              ? 'Creating Admin Account...'
+              : activeMode === 'reset'
+                ? 'Sending Password Reset Link...'
+                : 'Signing You In...'
+          }
+          sublabel="Please wait while we verify your credentials"
+        />
+      )}
       {/* Full-bleed atmospheric consultation suite background */}
       <div className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-[#092E69] via-[#0B3A82] to-[#079D8B]">
         <img
@@ -400,9 +414,10 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
 
           <div className="rounded-2xl border border-white/25 border-t-4 border-t-[#079D8B] bg-white p-6 sm:p-8 shadow-2xl">
             {!systemStatus ? (
-              <div className="py-10 text-center text-sm font-medium text-[#092E69]">
-                Checking portal setup status...
-              </div>
+              <BrandLogoSpinner
+                variant="inline"
+                label="Checking portal setup status..."
+              />
             ) : (
               <>
                 <div className="mb-6">

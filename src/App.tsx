@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { supabase } from './lib/supabase';
 import type { CompanySettings, ServiceDefinition } from './types/database';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { BrandLogoSpinner } from './components/BrandLogoSpinner';
 import { SeoHeadManager } from './components/SeoHeadManager';
 import { WhatsAppFloatingWidget } from './components/WhatsAppFloatingWidget';
 import { PublicLayout } from './pages/public/PublicLayout';
@@ -32,10 +33,18 @@ const VerifyDocumentsPage = lazy(() =>
   import('./pages/public/VerifyDocumentsPage').then((m) => ({ default: m.VerifyDocumentsPage }))
 );
 
-const PortalLoadingFallback: React.FC = () => (
-  <div className="min-h-screen flex items-center justify-center bg-[#F3F7FA] text-sm font-semibold text-[#092E69]">
-    Loading portal...
-  </div>
+const PortalLoadingFallback: React.FC<{
+  logoUrl?: string | null;
+  companyName?: string;
+  label?: string;
+}> = ({ logoUrl, companyName, label = 'Loading portal...' }) => (
+  <BrandLogoSpinner
+    variant="fullscreen"
+    logoUrl={logoUrl}
+    companyName={companyName}
+    label={label}
+    sublabel="ELIS-McCORNIEL CONSULT LTD"
+  />
 );
 
 const AppRouter: React.FC = () => {
@@ -43,6 +52,27 @@ const AppRouter: React.FC = () => {
   const [path, setPath] = useState(() => window.location.pathname || '/');
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(null);
   const [publishedServices, setPublishedServices] = useState<ServiceDefinition[]>([]);
+  const [showBootSplash, setShowBootSplash] = useState(true);
+  const [bootSplashFading, setBootSplashFading] = useState(false);
+
+  // Brief rotating app logo splash on initial site load, browser refresh, and installed PWA launch
+  useEffect(() => {
+    const isStandalonePwa =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    const minDurationMs = isStandalonePwa ? 1200 : 850;
+    const fadeTimer = window.setTimeout(() => {
+      setBootSplashFading(true);
+    }, minDurationMs);
+    const hideTimer = window.setTimeout(() => {
+      setShowBootSplash(false);
+    }, minDurationMs + 320);
+
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, []);
 
   const navigate = useCallback((nextPath: string) => {
     window.history.pushState({}, '', nextPath);
@@ -119,11 +149,26 @@ const AppRouter: React.FC = () => {
 
   if (loading && isProtectedPath) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F3F7FA] text-sm font-semibold text-[#092E69]">
-        Verifying session...
-      </div>
+      <BrandLogoSpinner
+        variant="fullscreen"
+        logoUrl={companySettings?.logo_url}
+        companyName={companySettings?.company_name}
+        label="Verifying session..."
+        sublabel="Preparing your secure workspace"
+      />
     );
   }
+
+  const bootSplash = showBootSplash ? (
+    <BrandLogoSpinner
+      variant="fullscreen"
+      logoUrl={companySettings?.logo_url}
+      companyName={companySettings?.company_name}
+      label={companySettings?.company_name || 'ELIS-McCORNIEL CONSULT LTD'}
+      sublabel="Home Healthcare & Nursing Services"
+      fadingOut={bootSplashFading}
+    />
+  ) : null;
 
   const whatsappFloat = (
     <WhatsAppFloatingWidget
@@ -146,8 +191,9 @@ const AppRouter: React.FC = () => {
     if (!profile || profile.account_status !== 'active' || !['super_admin', 'admin'].includes(profile.role)) {
       return (
         <>
+          {bootSplash}
           {seoManager}
-          <Suspense fallback={<PortalLoadingFallback />}>
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
             <PortalLoginPage onNavigate={navigate} />
           </Suspense>
           {whatsappFloat}
@@ -156,8 +202,9 @@ const AppRouter: React.FC = () => {
     }
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Admin Portal..." />}>
           <AdminDashboard
             companySettings={companySettings}
             onRefreshSettings={() => void loadCompanySettings()}
@@ -172,8 +219,9 @@ const AppRouter: React.FC = () => {
     if (!profile || profile.account_status !== 'active' || profile.role !== 'family_representative') {
       return (
         <>
+          {bootSplash}
           {seoManager}
-          <Suspense fallback={<PortalLoadingFallback />}>
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
             <PortalLoginPage onNavigate={navigate} />
           </Suspense>
           {whatsappFloat}
@@ -182,8 +230,9 @@ const AppRouter: React.FC = () => {
     }
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Family Portal..." />}>
           <FamilyPortal
             companySettings={companySettings}
             onNavigateHome={() => navigate('/')}
@@ -198,8 +247,9 @@ const AppRouter: React.FC = () => {
     if (!profile || profile.account_status !== 'active' || profile.role !== 'healthcare_professional') {
       return (
         <>
+          {bootSplash}
           {seoManager}
-          <Suspense fallback={<PortalLoadingFallback />}>
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
             <PortalLoginPage onNavigate={navigate} />
           </Suspense>
           {whatsappFloat}
@@ -208,8 +258,9 @@ const AppRouter: React.FC = () => {
     }
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Professional Portal..." />}>
           <ProfessionalPortal onNavigateHome={() => navigate('/')} />
         </Suspense>
         {whatsappFloat}
@@ -220,8 +271,9 @@ const AppRouter: React.FC = () => {
   if (path === '/portal/login' || path === '/portal') {
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
           <PortalLoginPage onNavigate={navigate} />
         </Suspense>
         {whatsappFloat}
@@ -232,8 +284,9 @@ const AppRouter: React.FC = () => {
   if (path === '/activate') {
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
           <StaffActivationPage onNavigate={navigate} />
         </Suspense>
         {whatsappFloat}
@@ -244,8 +297,9 @@ const AppRouter: React.FC = () => {
   if (path === '/family-activate') {
     return (
       <>
+        {bootSplash}
         {seoManager}
-        <Suspense fallback={<PortalLoadingFallback />}>
+        <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
           <FamilyActivationPage onNavigate={navigate} />
         </Suspense>
         {whatsappFloat}
@@ -255,6 +309,7 @@ const AppRouter: React.FC = () => {
 
   return (
     <>
+      {bootSplash}
       {seoManager}
       <PublicLayout companySettings={companySettings} currentPath={path} onNavigate={navigate}>
         {path === '/request-care' ? (
@@ -262,7 +317,7 @@ const AppRouter: React.FC = () => {
         ) : path === '/careers' ? (
           <RecruitmentPage onNavigate={navigate} />
         ) : path === '/verify-documents' ? (
-          <Suspense fallback={<PortalLoadingFallback />}>
+          <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} />}>
             <VerifyDocumentsPage onNavigate={navigate} />
           </Suspense>
         ) : (

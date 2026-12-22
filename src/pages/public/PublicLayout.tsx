@@ -359,7 +359,13 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                   </a>
                 </>
               )}
-              <p>Operational Timezone: {companySettings?.operational_timezone || 'Africa/Accra'}</p>
+              <p>
+                Operational Timezone:{' '}
+                {!companySettings?.operational_timezone ||
+                companySettings.operational_timezone === 'Africa/Accra'
+                  ? 'Ghana/Accra'
+                  : companySettings.operational_timezone}
+              </p>
             </div>
           </div>
         </div>

@@ -11,6 +11,7 @@ import {
   injectSeoIntoHtml,
   normalizePathname,
   OFFICIAL_INSTAGRAM_URL,
+  OFFICIAL_TIKTOK_URL,
   resolveBaseUrl,
   safeJsonLdStringify,
 } from './seo';
@@ -79,7 +80,15 @@ test('careers route emits Schema.org JobPosting items for nurses and allied clin
   assert.ok(jobs.some((j) => String(j.title).includes('Registered Nurse')));
   for (const job of jobs) {
     assert.equal('baseSalary' in job, false);
+    const org = job.hiringOrganization as Record<string, unknown>;
+    assert.deepEqual(org.sameAs, [
+      'https://care.elismccorniel.com/',
+      OFFICIAL_INSTAGRAM_URL,
+      OFFICIAL_TIKTOK_URL,
+    ]);
   }
+  const orgNodes = graph.filter((item) => item['@id'] === 'https://care.elismccorniel.com/#organization');
+  assert.equal(orgNodes.length, 1);
 });
 
 test('home route hydrates real Supabase companySettings and services into JSON-LD without fabricating unconfigured fields', () => {
@@ -92,7 +101,15 @@ test('home route hydrates real Supabase companySettings and services into JSON-L
   const unconfiguredOrg = unconfiguredGraph.find((item) => item['@id'] === 'https://care.elismccorniel.com/#organization')!;
   assert.equal('telephone' in unconfiguredOrg, false);
   assert.equal('address' in unconfiguredOrg, false);
-  assert.deepEqual(unconfiguredOrg.sameAs, [OFFICIAL_INSTAGRAM_URL]);
+  assert.deepEqual(unconfiguredOrg.sameAs, [
+    'https://care.elismccorniel.com/',
+    OFFICIAL_INSTAGRAM_URL,
+    OFFICIAL_TIKTOK_URL,
+  ]);
+  assert.equal(
+    unconfiguredGraph.filter((item) => item['@id'] === 'https://care.elismccorniel.com/#organization').length,
+    1
+  );
 
   const settings: CompanySettings = {
     id: 'cs-1',
@@ -190,6 +207,7 @@ test('injectSeoIntoHtml updates head title, canonical, og tags, crawler tags, hr
   assert.ok(result.includes('<script id="app-structured-data" type="application/ld+json">'));
   assert.ok(result.includes('Elis-McCorniel Consult'));
   assert.ok(result.includes(OFFICIAL_INSTAGRAM_URL));
+  assert.ok(result.includes(OFFICIAL_TIKTOK_URL));
   assert.ok(result.includes('data-lcp-preload="true"'));
   assert.ok(result.includes('careers_team_backdrop_1796399642629-640.webp'));
   assert.equal(result.includes('<title>Old</title>'), false);
@@ -201,6 +219,7 @@ test('buildLlmsTxt and buildAiCatalogJson emit valid ARD v1.0 discovery resource
   assert.ok(llms.includes('https://www.elismccornielconsultltd.com/request-care'));
   assert.ok(llms.includes('https://www.elismccornielconsultltd.com/careers'));
   assert.ok(llms.includes(OFFICIAL_INSTAGRAM_URL));
+  assert.ok(llms.includes(OFFICIAL_TIKTOK_URL));
   assert.equal(llms.includes('/admin'), false);
 
   const catalog = buildAiCatalogJson('https://www.elismccornielconsultltd.com/') as {

@@ -30,7 +30,10 @@ import {
   HOME_HEALTHCARE_FAQS,
   OFFICIAL_INSTAGRAM_HANDLE,
   OFFICIAL_INSTAGRAM_URL,
+  OFFICIAL_TIKTOK_HANDLE,
+  OFFICIAL_TIKTOK_URL,
 } from '../../utils/seo';
+import { InstagramMark, TikTokMark } from '../../components/SocialIcons';
 import { ServiceRequestForm } from './ServiceRequestForm';
 import { OPTIMIZED_IMAGES, type ResponsiveImageAsset } from '../../utils/optimizedImages';
 
@@ -1090,39 +1093,57 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-7">
-              <p className="text-xs font-semibold text-[#057D6E]">Official Social Profile</p>
-              <h3 className="mt-1 text-lg font-bold text-[#092E69]">Connect on Instagram</h3>
+              <p className="text-xs font-semibold text-[#057D6E]">Official Social Profiles</p>
+              <h3 className="mt-1 text-lg font-bold text-[#092E69]">Connect on Social Media</h3>
               <p className="mt-1.5 text-sm text-slate-600">
                 Follow Elis McCorniel Consult Ltd for official updates and announcements.
               </p>
-              <a
-                href={OFFICIAL_INSTAGRAM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Follow Elis McCorniel Consult Ltd on Instagram (${OFFICIAL_INSTAGRAM_HANDLE})`}
-                className="mt-4 inline-flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F3F7FA] px-4 py-3 text-sm font-semibold text-[#092E69] hover:border-[#079D8B] hover:bg-[#EAF7F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#079D8B] transition-colors"
-              >
-                <span className="inline-flex items-center gap-2.5 min-w-0">
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#092E69] text-[#F3DB16]">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      className="h-4 w-4"
-                    >
-                      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-                      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-                    </svg>
+              <div className="mt-4 space-y-2.5">
+                <a
+                  href={OFFICIAL_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow Elis McCorniel Consult Ltd on Instagram (${OFFICIAL_INSTAGRAM_HANDLE})`}
+                  className="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F3F7FA] px-4 py-3 text-sm font-semibold text-[#092E69] hover:border-[#057D6E] hover:bg-[#EAF7F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#092E69] text-[#F3DB16]">
+                      <InstagramMark className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[11px] font-medium text-slate-600 leading-tight">
+                        Instagram
+                      </span>
+                      <span className="block truncate leading-tight">
+                        {OFFICIAL_INSTAGRAM_HANDLE}
+                      </span>
+                    </span>
                   </span>
-                  <span className="truncate">{OFFICIAL_INSTAGRAM_HANDLE}</span>
-                </span>
-                <ExternalLink className="h-4 w-4 shrink-0 text-[#057D6E]" aria-hidden="true" />
-              </a>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-[#057D6E]" aria-hidden="true" />
+                </a>
+                <a
+                  href={OFFICIAL_TIKTOK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow Elis McCorniel Consult Ltd on TikTok (${OFFICIAL_TIKTOK_HANDLE})`}
+                  className="inline-flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F3F7FA] px-4 py-3 text-sm font-semibold text-[#092E69] hover:border-[#057D6E] hover:bg-[#EAF7F4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#057D6E] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#092E69] text-[#F3DB16]">
+                      <TikTokMark className="h-4 w-4" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[11px] font-medium text-slate-600 leading-tight">
+                        TikTok
+                      </span>
+                      <span className="block truncate leading-tight">
+                        {OFFICIAL_TIKTOK_HANDLE}
+                      </span>
+                    </span>
+                  </span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-[#057D6E]" aria-hidden="true" />
+                </a>
+              </div>
             </div>
           </div>
         </div>

@@ -42,6 +42,12 @@ export const CANONICAL_SITE_URL = 'https://www.elismccornielconsultltd.com';
 export const CANONICAL_DOMAIN_LABEL = 'www.elismccornielconsultltd.com';
 export const OFFICIAL_INSTAGRAM_URL = 'https://www.instagram.com/elismccornielconsultltd/';
 export const OFFICIAL_INSTAGRAM_HANDLE = '@elismccornielconsultltd';
+export const OFFICIAL_TIKTOK_URL = 'https://www.tiktok.com/@elismccorniel.con';
+export const OFFICIAL_TIKTOK_HANDLE = '@elismccorniel.con';
+export const OFFICIAL_SOCIAL_PROFILE_URLS = [
+  OFFICIAL_INSTAGRAM_URL,
+  OFFICIAL_TIKTOK_URL,
+] as const;
 export const BRAND_ALTERNATE_NAMES = [
   'Elis-McCorniel',
   'Elis-McCorniel Consult',
@@ -232,7 +238,7 @@ function buildOrganizationEntity(
       'DietNutrition',
       'Geriatric',
     ],
-    sameAs: [OFFICIAL_INSTAGRAM_URL],
+    sameAs: [`${baseUrl}/`, ...OFFICIAL_SOCIAL_PROFILE_URLS],
     logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
     image: `${baseUrl}/src/assets/images/hero_home_nursing_1796395292639.jpg`,
   };
@@ -407,7 +413,7 @@ export function buildSeoMetadata(params: {
         name: brandName,
         alternateName: [...BRAND_ALTERNATE_NAMES],
         url: `${baseUrl}/`,
-        sameAs: [`${baseUrl}/`, OFFICIAL_INSTAGRAM_URL],
+        sameAs: [`${baseUrl}/`, ...OFFICIAL_SOCIAL_PROFILE_URLS],
         logo: buildAbsoluteImageUrl(baseUrl, companySettings?.logo_url, '/assets/aistudio/Elikem_10cb03e0.png'),
       },
       jobLocation: {
@@ -664,6 +670,7 @@ export function buildLlmsTxt(baseUrl: string): string {
     '',
     `- **Official website:** ${cleanBase}/`,
     `- **Official Instagram:** ${OFFICIAL_INSTAGRAM_URL} (${OFFICIAL_INSTAGRAM_HANDLE})`,
+    `- **Official TikTok:** ${OFFICIAL_TIKTOK_URL} (${OFFICIAL_TIKTOK_HANDLE})`,
     '- **Operational timezone:** Africa/Accra',
     '',
     '## Public Pages',

@@ -376,7 +376,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <span className="mx-2 text-slate-400" aria-hidden="true">
                     ·
                   </span>
-                  <span>Africa/Accra Operations</span>
+                  <span>Ghana/Accra Operations</span>
                   {profile?.full_name && (
                     <>
                       <span className="mx-2 text-slate-400" aria-hidden="true">

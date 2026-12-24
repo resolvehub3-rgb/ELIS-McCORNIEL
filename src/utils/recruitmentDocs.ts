@@ -584,7 +584,7 @@ export function buildApprovalSmsMessage(params: {
   verificationLink: string;
 }): string {
   const firstName = params.applicantName.trim().split(/\s+/)[0] || 'Applicant';
-  return `ELIS-McCORNIEL CONSULT LTD: Congratulations ${firstName}, your recruitment application (${params.applicationReference}) has been approved. Open this link to review your verification form and complete on-screen fingerprinting: ${params.verificationLink}`;
+  return `ELIS-McCORNIEL CONSULT LTD: Congratulations ${firstName}, your recruitment application (${params.applicationReference}) has been approved. Open this link to review your verification form and complete on-screen fingerprinting:\n${params.verificationLink}`;
 }
 
 export function getMissingRecruitmentDocs(docs: {

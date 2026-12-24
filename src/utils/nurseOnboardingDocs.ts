@@ -342,21 +342,25 @@ export function buildAdminNurseSubmittedSmsMessage(params: {
   phone: string;
   packetReference: string;
   profession?: string;
+  adminLink?: string;
 }): string {
   const isNurse = isRegisteredNurseProfession(params.profession ?? 'nurse');
   const roleLabel = formatProfessionLabel(params.profession ?? 'nurse').toUpperCase();
   const docsText = isNurse
     ? 'Codes of Conduct, MOU & Registered Nurse Care Plan'
     : 'Staff Codes of Conduct & MOU';
-  return `ELIS-McCORNIEL CONSULT LTD: New ${roleLabel} recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). ${docsText} signed with thumbprint (${params.packetReference}). Please open the Admin Portal to review and confirm.`;
+  const linkSuffix = params.adminLink ? `\nReview here: ${params.adminLink}` : '';
+  return `ELIS-McCORNIEL CONSULT LTD: New ${roleLabel} recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). ${docsText} signed with thumbprint (${params.packetReference}). Please open the Admin Portal to review and confirm.${linkSuffix}`;
 }
 
 export function buildNurseApprovedNoPortalSmsMessage(params: {
   applicantName: string;
   applicationReference: string;
+  portalLink?: string;
 }): string {
   const firstName = params.applicantName.trim().split(/\s+/)[0] || 'Nurse';
-  return `ELIS-McCORNIEL CONSULT LTD: Congratulations ${firstName}, your nursing recruitment application (${params.applicationReference}) has been approved. Our management team will contact you with next steps and deployment details.`;
+  const linkSuffix = params.portalLink ? `\nCareers portal: ${params.portalLink}` : '';
+  return `ELIS-McCORNIEL CONSULT LTD: Congratulations ${firstName}, your nursing recruitment application (${params.applicationReference}) has been approved. Our management team will contact you with next steps and deployment details.${linkSuffix}`;
 }
 
 export function areAllNurseDocsAcknowledged(

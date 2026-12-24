@@ -453,7 +453,9 @@ export function buildAdminCollaboratingMouSmsMessage(params: {
   packetReference: string;
   professionalCategory: string;
   witnessName?: string | null;
+  adminLink?: string;
 }): string {
   const witnessText = params.witnessName ? ` Witness: ${params.witnessName}.` : '';
-  return `ELIS-McCORNIEL CONSULT LTD: New ${params.professionalCategory.toUpperCase()} recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). Collaborating Healthcare Professional MoU signed with thumbprint (${params.packetReference}).${witnessText} Please open the Admin Portal to review and confirm.`;
+  const linkSuffix = params.adminLink ? `\nReview here: ${params.adminLink}` : '';
+  return `ELIS-McCORNIEL CONSULT LTD: New ${params.professionalCategory.toUpperCase()} recruitment (${params.applicationReference}) submitted by ${params.applicantName} (${params.phone}). Collaborating Healthcare Professional MoU signed with thumbprint (${params.packetReference}).${witnessText} Please open the Admin Portal to review and confirm.${linkSuffix}`;
 }

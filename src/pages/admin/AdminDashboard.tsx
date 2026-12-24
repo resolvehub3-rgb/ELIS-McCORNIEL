@@ -33,6 +33,7 @@ import {
   AdminSurfaceCard,
 } from '../../components/AdminCardPrimitives';
 import { AdminComplianceGroundingCard } from '../../components/AdminComplianceGroundingCard';
+import { AdminDeleteButton } from '../../components/AdminDeleteButton';
 import { PortalShell, type PortalNavItem } from '../../components/PortalShell';
 import { authorizedFetch, supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
@@ -867,7 +868,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {activeTab === 'patients' && (
-        <PatientsModule patients={patients} onRefresh={() => void loadAllAdminData()} onNotify={notify} />
+        <PatientsModule
+          patients={patients}
+          onRefresh={() => void loadAllAdminData()}
+          onNotify={notify}
+          onDeleted={(id) => {
+            setPatients((prev) => prev.filter((p) => p.id !== id));
+            setArrangements((prev) => prev.filter((a) => a.patient_id !== id));
+            setAssignments((prev) => prev.filter((a) => a.patient_id !== id));
+            setShifts((prev) => prev.filter((s) => s.patient_id !== id));
+            setInvoices((prev) => prev.filter((i) => i.patient_id !== id));
+            setPayments((prev) => prev.filter((p) => p.patient_id !== id));
+            setClientAgreements((prev) => prev.filter((a) => a.patient_id !== id));
+          }}
+        />
       )}
 
       {activeTab === 'requests' && (
@@ -876,6 +890,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           agreements={clientAgreements}
           onRefresh={() => void loadAllAdminData()}
           onNotify={notify}
+          onDeleted={(id) => setRequests((prev) => prev.filter((r) => r.id !== id))}
           onOpenConfirmAssign={(arrId, ptId) => {
             setAssignInitArrangement(arrId);
             setAssignInitPatient(ptId);
@@ -885,7 +900,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {activeTab === 'staff' && (
-        <StaffModule staff={staff} onRefresh={() => void loadAllAdminData()} onNotify={notify} />
+        <StaffModule
+          staff={staff}
+          onRefresh={() => void loadAllAdminData()}
+          onNotify={notify}
+          onDeleted={(id) => setStaff((prev) => prev.filter((m) => m.id !== id))}
+        />
       )}
 
       {activeTab === 'assignments' && (
@@ -930,6 +950,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="px-5 py-3.5 font-semibold">Responsibilities</th>
                     <th className="px-5 py-3.5 font-semibold">Schedule</th>
                     <th className="px-5 py-3.5 font-semibold">Status</th>
+                    <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -942,6 +963,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <td className="px-5 py-3.5 text-slate-600">{a.responsibilities}</td>
                       <td className="px-5 py-3.5 text-slate-600">{a.shift_pattern || 'Custom'}</td>
                       <td className="px-5 py-3.5 font-semibold text-[#079D8B] capitalize">{a.status}</td>
+                      <td className="px-5 py-3.5 text-right">
+                        <AdminDeleteButton
+                          entity="professional_assignments"
+                          recordId={a.id}
+                          recordLabel={`${a.staff_profiles?.full_name || 'Staff'} → ${a.patients?.full_name || 'Patient'}`}
+                          onDeleted={(id) => {
+                            setAssignments((prev) => prev.filter((row) => row.id !== id));
+                            void loadAllAdminData();
+                          }}
+                          onNotify={notify}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -1068,6 +1101,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <th className="px-5 py-3.5 font-semibold">Category</th>
                       <th className="px-5 py-3.5 font-semibold">Access Scope</th>
                       <th className="px-5 py-3.5 font-semibold">Uploaded</th>
+                      <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1077,6 +1111,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <td className="px-5 py-3.5 capitalize">{d.document_category.replace(/_/g, ' ')}</td>
                         <td className="px-5 py-3.5 capitalize">{d.access_scope.replace(/_/g, ' ')}</td>
                         <td className="px-5 py-3.5 tabular-nums">{formatGhanaDate(d.created_at)}</td>
+                        <td className="px-5 py-3.5 text-right">
+                          <AdminDeleteButton
+                            entity="document_records"
+                            recordId={d.id}
+                            recordLabel={d.title}
+                            onDeleted={(id) => {
+                              setDocuments((prev) => prev.filter((doc) => doc.id !== id));
+                              void loadAllAdminData();
+                            }}
+                            onNotify={notify}
+                          />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1110,7 +1156,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       )}
 
       {activeTab === 'communication' && (
-        <CommunicationSmsModule smsOutbox={smsOutbox} enquiries={enquiries} />
+        <CommunicationSmsModule
+          smsOutbox={smsOutbox}
+          enquiries={enquiries}
+          onRefresh={() => void loadAllAdminData()}
+          onNotify={notify}
+        />
       )}
 
       {activeTab === 'recruitment' && (

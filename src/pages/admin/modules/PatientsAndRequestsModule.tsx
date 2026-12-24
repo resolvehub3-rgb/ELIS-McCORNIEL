@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
+import { AdminDeleteButton } from '../../../components/AdminDeleteButton';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type { ClientAgreementRecord, Patient, ServiceRequest } from '../../../types/database';
@@ -35,12 +36,14 @@ interface PatientsModuleProps {
   patients: Patient[];
   onRefresh: () => void;
   onNotify: (msg: string, type?: 'ok' | 'err') => void;
+  onDeleted?: (id: string) => void;
 }
 
 export const PatientsModule: React.FC<PatientsModuleProps> = ({
   patients,
   onRefresh,
   onNotify,
+  onDeleted,
 }) => {
   const { profile } = useAuth();
   const [search, setSearch] = useState('');
@@ -316,22 +319,36 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
                   <td className="px-4 py-3 text-slate-600">{pt.residential_address}</td>
                   <td className="px-4 py-3 tabular-nums">{formatGhanaDate(pt.created_at)}</td>
                   <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">{pt.status}</td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPatient(pt)}
-                      className="text-[#092E69] font-semibold hover:underline cursor-pointer"
-                    >
-                      Profile
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFamilyModalPatient(pt)}
-                      className="inline-flex items-center gap-1 text-[#079D8B] font-semibold hover:underline cursor-pointer"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Family Account
-                    </button>
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center justify-end gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPatient(pt)}
+                        className="text-[#092E69] font-semibold hover:underline cursor-pointer"
+                      >
+                        Profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFamilyModalPatient(pt)}
+                        className="inline-flex items-center gap-1 text-[#079D8B] font-semibold hover:underline cursor-pointer"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        Family Account
+                      </button>
+                      <AdminDeleteButton
+                        entity="patients"
+                        recordId={pt.id}
+                        recordLabel={`${pt.full_name} (${pt.patient_code})`}
+                        warningText="Deleting this patient permanently removes their care arrangements, shifts, reports, agreements, invoices, and payments."
+                        onDeleted={(id) => {
+                          if (selectedPatient?.id === id) setSelectedPatient(null);
+                          onDeleted?.(id);
+                          onRefresh();
+                        }}
+                        onNotify={onNotify}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -360,6 +377,22 @@ export const PatientsModule: React.FC<PatientsModuleProps> = ({
             <p className="text-xs text-slate-700">
               Primary Care Needs: {selectedPatient.primary_care_needs || 'None recorded'}
             </p>
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <AdminDeleteButton
+                entity="patients"
+                recordId={selectedPatient.id}
+                recordLabel={`${selectedPatient.full_name} (${selectedPatient.patient_code})`}
+                warningText="Deleting this patient permanently removes their care arrangements, shifts, reports, agreements, invoices, and payments."
+                variant="button"
+                buttonLabel="Delete Patient"
+                onDeleted={(id) => {
+                  setSelectedPatient(null);
+                  onDeleted?.(id);
+                  onRefresh();
+                }}
+                onNotify={onNotify}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -442,6 +475,7 @@ interface ServiceRequestsModuleProps {
   onRefresh: () => void;
   onNotify: (msg: string, type?: 'ok' | 'err') => void;
   onOpenConfirmAssign: (arrangementId: string, patientId: string) => void;
+  onDeleted?: (id: string) => void;
 }
 
 export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
@@ -450,6 +484,7 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   onRefresh,
   onNotify,
   onOpenConfirmAssign,
+  onDeleted,
 }) => {
   const { profile } = useAuth();
   const [rejectTarget, setRejectTarget] = useState<ServiceRequest | null>(null);
@@ -875,6 +910,22 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                   </div>
                 );
               })()}
+
+              <div className="ml-auto">
+                <AdminDeleteButton
+                  entity="service_requests"
+                  recordId={req.id}
+                  recordLabel={`Request ${req.request_reference} (${req.patient_name})`}
+                  warningText="This permanently deletes this service request and its invitation history. Any already-created patient profile will remain unless deleted separately."
+                  variant="button"
+                  buttonLabel="Delete Request"
+                  onDeleted={(id) => {
+                    onDeleted?.(id);
+                    onRefresh();
+                  }}
+                  onNotify={onNotify}
+                />
+              </div>
             </div>
           </article>
           );

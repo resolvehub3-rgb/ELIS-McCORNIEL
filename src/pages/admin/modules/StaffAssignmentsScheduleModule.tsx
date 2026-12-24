@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
+import { AdminDeleteButton } from '../../../components/AdminDeleteButton';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -29,9 +30,15 @@ interface StaffModuleProps {
   staff: StaffProfile[];
   onRefresh: () => void;
   onNotify: (msg: string, type?: 'ok' | 'err') => void;
+  onDeleted?: (id: string) => void;
 }
 
-export const StaffModule: React.FC<StaffModuleProps> = ({ staff, onRefresh, onNotify }) => {
+export const StaffModule: React.FC<StaffModuleProps> = ({
+  staff,
+  onRefresh,
+  onNotify,
+  onDeleted,
+}) => {
   const { profile } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -318,33 +325,46 @@ export const StaffModule: React.FC<StaffModuleProps> = ({ staff, onRefresh, onNo
                   <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
                     {m.activation_status.replace('_', ' ')}
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    {m.verification_status !== 'verified' && (
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center justify-end gap-3">
+                      {m.verification_status !== 'verified' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleVerifyStaff(m)}
+                          className="text-[#079D8B] font-semibold hover:underline cursor-pointer"
+                        >
+                          Verify
+                        </button>
+                      )}
+                      {m.activation_status !== 'activated' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleResendActivation(m)}
+                          className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
+                        >
+                          <Send className="h-3 w-3" />
+                          Invite
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => void handleVerifyStaff(m)}
-                        className="text-[#079D8B] font-semibold hover:underline cursor-pointer"
+                        onClick={() => void handleToggleSuspend(m)}
+                        className="text-amber-700 font-semibold hover:underline cursor-pointer"
                       >
-                        Verify
+                        {m.activation_status === 'suspended' ? 'Reactivate' : 'Suspend'}
                       </button>
-                    )}
-                    {m.activation_status !== 'activated' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleResendActivation(m)}
-                        className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
-                      >
-                        <Send className="h-3 w-3" />
-                        Invite
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleSuspend(m)}
-                      className="text-red-700 font-semibold hover:underline cursor-pointer"
-                    >
-                      {m.activation_status === 'suspended' ? 'Reactivate' : 'Suspend'}
-                    </button>
+                      <AdminDeleteButton
+                        entity="staff_profiles"
+                        recordId={m.id}
+                        recordLabel={`${m.full_name} (${m.staff_code})`}
+                        warningText="Deleting this professional permanently removes their assignments, payouts, reports, and completion submissions linked to their staff record."
+                        onDeleted={(id) => {
+                          onDeleted?.(id);
+                          onRefresh();
+                        }}
+                        onNotify={onNotify}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -887,6 +907,7 @@ export const SchedulingModule: React.FC<SchedulingModuleProps> = ({
                 <th className="px-4 py-3 font-semibold">Start (Africa/Accra)</th>
                 <th className="px-4 py-3 font-semibold">End (Africa/Accra)</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -903,6 +924,16 @@ export const SchedulingModule: React.FC<SchedulingModuleProps> = ({
                   <td className="px-4 py-3 tabular-nums">{formatGhanaDateTime(s.shift_end)}</td>
                   <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
                     {s.status.replace('_', ' ')}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <AdminDeleteButton
+                      entity="shifts"
+                      recordId={s.id}
+                      recordLabel={`${s.shift_label} (${s.patients?.full_name || 'Shift'})`}
+                      warningText="Deleting this shift also removes any handover records and completion submissions attached to it."
+                      onDeleted={() => onRefresh()}
+                      onNotify={onNotify}
+                    />
                   </td>
                 </tr>
               ))}

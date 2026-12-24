@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Activity, Check, ClipboardCheck, Eye, FileText, RotateCcw, Stethoscope } from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
+import { AdminDeleteButton } from '../../../components/AdminDeleteButton';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -151,15 +152,26 @@ export const CareManagementModule: React.FC<CareManagementModuleProps> = ({
                       <span className="capitalize font-medium text-[#079D8B]">{arr.status}</span>
                     </p>
                   </div>
-                  {arr.status === 'active' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCloseArrangement(arr)}
-                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] shrink-0 cursor-pointer"
-                    >
-                      Close Arrangement
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {arr.status === 'active' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCloseArrangement(arr)}
+                        className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] shrink-0 cursor-pointer"
+                      >
+                        Close Arrangement
+                      </button>
+                    )}
+                    <AdminDeleteButton
+                      entity="care_arrangements"
+                      recordId={arr.id}
+                      recordLabel={`${arr.title} (${arr.arrangement_code})`}
+                      warningText="Deleting this arrangement also removes its assigned shifts, handovers, and professional assignments."
+                      variant="button"
+                      onDeleted={() => onRefresh()}
+                      onNotify={onNotify}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -336,26 +348,38 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                 <p className="text-[11px] text-slate-400 tabular-nums">
                   Submitted {formatGhanaDateTime(c.created_at)} · Attempt #{c.submission_number}
                 </p>
-                {c.status === 'pending_review' && (
-                  <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => void handleApproveCompletion(c)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Approve Visit / Shift
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setReturnTarget(c)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Return with Reason
-                    </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex flex-wrap gap-2">
+                    {c.status === 'pending_review' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleApproveCompletion(c)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Approve Visit / Shift
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReturnTarget(c)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Return with Reason
+                        </button>
+                      </>
+                    )}
                   </div>
-                )}
+                  <AdminDeleteButton
+                    entity="service_completion_submissions"
+                    recordId={c.id}
+                    recordLabel={`${c.shifts?.shift_label || 'Completion'} (${c.patients?.full_name || 'Patient'})`}
+                    variant="button"
+                    onDeleted={() => onRefresh()}
+                    onNotify={onNotify}
+                  />
+                </div>
               </article>
             ))}
           </div>
@@ -400,32 +424,44 @@ export const ClinicalRecordsAndCompletionsModule: React.FC<ClinicalRecordsModule
                     </div>
                   ))}
                 </div>
-                {rep.status !== 'reviewed' && (
-                  <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewReport(rep, 'reviewed', true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      Approve &amp; Share Summary with Family
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewReport(rep, 'reviewed', false)}
-                      className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] transition-colors cursor-pointer"
-                    >
-                      Approve (Internal Only)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewReport(rep, 'requires_followup', false)}
-                      className="rounded-lg border border-amber-300 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
-                    >
-                      Flag Follow-Up
-                    </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <div className="flex flex-wrap gap-2">
+                    {rep.status !== 'reviewed' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewReport(rep, 'reviewed', true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Approve &amp; Share Summary with Family
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewReport(rep, 'reviewed', false)}
+                          className="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-[#092E69] hover:bg-[#F3F7FA] transition-colors cursor-pointer"
+                        >
+                          Approve (Internal Only)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewReport(rep, 'requires_followup', false)}
+                          className="rounded-lg border border-amber-300 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
+                        >
+                          Flag Follow-Up
+                        </button>
+                      </>
+                    )}
                   </div>
-                )}
+                  <AdminDeleteButton
+                    entity="clinical_reports"
+                    recordId={rep.id}
+                    recordLabel={`Report ${rep.report_reference}`}
+                    variant="button"
+                    onDeleted={() => onRefresh()}
+                    onNotify={onNotify}
+                  />
+                </div>
               </article>
             ))}
           </div>

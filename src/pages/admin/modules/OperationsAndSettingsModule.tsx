@@ -19,12 +19,12 @@ import {
   MessageSquare,
   Send,
   ShieldCheck,
-  Trash2,
   Upload,
   Video,
   X,
 } from 'lucide-react';
 import { AdminEmptyState, AdminSurfaceCard } from '../../../components/AdminCardPrimitives';
+import { AdminDeleteButton } from '../../../components/AdminDeleteButton';
 import { authorizedFetch, supabase } from '../../../lib/supabase';
 import { PUBLIC_CACHE_KEYS, invalidatePublicCache } from '../../../lib/publicDataCache';
 import { useAuth } from '../../../hooks/useAuth';
@@ -176,13 +176,6 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
       .update({ is_published: !item.is_published })
       .eq('id', item.id);
     onNotify(item.is_published ? 'Media unpublished.' : 'Media published to public gallery.');
-    onRefresh();
-  };
-
-  const deleteMedia = async (item: MediaAsset) => {
-    if (!supabase) return;
-    await supabase.from('media_assets').delete().eq('id', item.id);
-    onNotify('Media entry removed.');
     onRefresh();
   };
 
@@ -358,14 +351,16 @@ export const MediaManagementModule: React.FC<MediaModuleProps> = ({
                   {item.is_published ? <Lock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
                   {item.is_published ? 'Unpublish' : 'Publish'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void deleteMedia(item)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:underline cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
+                <AdminDeleteButton
+                  entity="media_assets"
+                  recordId={item.id}
+                  recordLabel={item.title}
+                  onDeleted={() => {
+                    invalidatePublicCache(PUBLIC_CACHE_KEYS.publishedMedia);
+                    onRefresh();
+                  }}
+                  onNotify={onNotify}
+                />
               </div>
             </article>
           ))
@@ -1044,6 +1039,19 @@ export const RecruitmentAdminModule: React.FC<RecruitmentAdminProps> = ({
                   )}
                 </div>
               )}
+
+              <div className="flex justify-end pt-3 border-t border-slate-100">
+                <AdminDeleteButton
+                  entity="recruitment_applications"
+                  recordId={app.id}
+                  recordLabel={`${app.applicant_name} (${app.application_reference})`}
+                  warningText="This permanently deletes this recruitment application and removes its uploaded CV, licence, passport photo, and signed onboarding documents."
+                  variant="button"
+                  buttonLabel="Delete Application"
+                  onDeleted={() => onRefresh()}
+                  onNotify={onNotify}
+                />
+              </div>
             </article>
           );
         })
@@ -1554,7 +1562,9 @@ export const CompanySettingsModule: React.FC<SettingsModuleProps> = ({
 export const CommunicationSmsModule: React.FC<{
   smsOutbox: Array<{ id: string; event_name: string; phone_number: string; delivery_status: string; provider_mode: string; message_content: string; submitted_at: string; error_details: string | null }>;
   enquiries: Array<{ id: string; name: string; phone: string; subject: string; message: string; status: string; created_at: string }>;
-}> = ({ smsOutbox, enquiries }) => {
+  onRefresh: () => void;
+  onNotify: (msg: string, type?: 'ok' | 'err') => void;
+}> = ({ smsOutbox, enquiries, onRefresh, onNotify }) => {
   return (
     <div className="space-y-6">
       <AdminSurfaceCard
@@ -1579,6 +1589,7 @@ export const CommunicationSmsModule: React.FC<{
                   <th className="px-4 py-3 font-semibold">Mode</th>
                   <th className="px-4 py-3 font-semibold">Status</th>
                   <th className="px-4 py-3 font-semibold">Submitted</th>
+                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1591,6 +1602,15 @@ export const CommunicationSmsModule: React.FC<{
                       {row.delivery_status}
                     </td>
                     <td className="px-4 py-3 tabular-nums">{formatGhanaDateTime(row.submitted_at)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <AdminDeleteButton
+                        entity="sms_outbox"
+                        recordId={row.id}
+                        recordLabel={`SMS log (${row.event_name})`}
+                        onDeleted={() => onRefresh()}
+                        onNotify={onNotify}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1614,11 +1634,24 @@ export const CommunicationSmsModule: React.FC<{
         ) : (
           <div className="divide-y divide-slate-100">
             {enquiries.map((e) => (
-              <div key={e.id} className="px-5 py-4 sm:px-6 text-xs space-y-1">
-                <p className="font-bold text-[#092E69]">
-                  {e.subject} — {e.name} ({e.phone})
-                </p>
-                <p className="text-slate-600">{e.message}</p>
+              <div
+                key={e.id}
+                className="px-5 py-4 sm:px-6 text-xs flex flex-wrap items-start justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <p className="font-bold text-[#092E69]">
+                    {e.subject} — {e.name} ({e.phone})
+                  </p>
+                  <p className="text-slate-600">{e.message}</p>
+                </div>
+                <AdminDeleteButton
+                  entity="contact_enquiries"
+                  recordId={e.id}
+                  recordLabel={`Enquiry from ${e.name}`}
+                  variant="button"
+                  onDeleted={() => onRefresh()}
+                  onNotify={onNotify}
+                />
               </div>
             ))}
           </div>

@@ -16,6 +16,7 @@ import {
   AdminMetricCard,
   AdminSurfaceCard,
 } from '../../../components/AdminCardPrimitives';
+import { AdminDeleteButton } from '../../../components/AdminDeleteButton';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
 import type {
@@ -323,47 +324,57 @@ export const PaymentsAndInvoicesModule: React.FC<PaymentsModuleProps> = ({
                   <td className="px-4 py-3 font-semibold text-[#079D8B] capitalize">
                     {inv.status.replace('_', ' ')}
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2">
-                    {inv.status !== 'paid' && inv.status !== 'void' && (
+                  <td className="px-4 py-3 text-right">
+                    <div className="inline-flex items-center justify-end gap-3">
+                      {inv.status !== 'paid' && inv.status !== 'void' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayInvoiceTarget(inv);
+                            setPayAmount(String(Math.max(0, Number(inv.total_amount) - Number(inv.amount_paid))));
+                          }}
+                          className="text-[#079D8B] font-semibold hover:underline cursor-pointer"
+                        >
+                          Record Payment
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setPayInvoiceTarget(inv);
-                          setPayAmount(String(Math.max(0, Number(inv.total_amount) - Number(inv.amount_paid))));
-                        }}
-                        className="text-[#079D8B] font-semibold hover:underline cursor-pointer"
+                        onClick={() =>
+                          exportInvoiceOrReceiptPdf({
+                            documentType: 'INVOICE',
+                            referenceNumber: inv.invoice_number,
+                            companyName: 'ELIS-McCORNIEL CONSULT LTD',
+                            patientName: inv.patients?.full_name || 'Patient',
+                            issueDate: inv.issue_date,
+                            currency: inv.currency,
+                            lines: [
+                              {
+                                description: inv.notes || 'Healthcare Services',
+                                unit: 'Service',
+                                qty: 1,
+                                unitPrice: Number(inv.total_amount),
+                                total: Number(inv.total_amount),
+                              },
+                            ],
+                            totalAmount: Number(inv.total_amount),
+                            amountPaid: Number(inv.amount_paid),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
                       >
-                        Record Payment
+                        <Download className="h-3.5 w-3.5" />
+                        PDF
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        exportInvoiceOrReceiptPdf({
-                          documentType: 'INVOICE',
-                          referenceNumber: inv.invoice_number,
-                          companyName: 'ELIS-McCORNIEL CONSULT LTD',
-                          patientName: inv.patients?.full_name || 'Patient',
-                          issueDate: inv.issue_date,
-                          currency: inv.currency,
-                          lines: [
-                            {
-                              description: inv.notes || 'Healthcare Services',
-                              unit: 'Service',
-                              qty: 1,
-                              unitPrice: Number(inv.total_amount),
-                              total: Number(inv.total_amount),
-                            },
-                          ],
-                          totalAmount: Number(inv.total_amount),
-                          amountPaid: Number(inv.amount_paid),
-                        })
-                      }
-                      className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      PDF
-                    </button>
+                      <AdminDeleteButton
+                        entity="invoices"
+                        recordId={inv.id}
+                        recordLabel={`Invoice ${inv.invoice_number}`}
+                        warningText="Deleting this invoice also removes payments and receipts recorded against it."
+                        onDeleted={() => onRefresh()}
+                        onNotify={onNotify}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -405,35 +416,45 @@ export const PaymentsAndInvoicesModule: React.FC<PaymentsModuleProps> = ({
                     <td className="px-4 py-3 capitalize">{p.payment_method.replace('_', ' ')}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{formatCurrencyGHS(p.amount)}</td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          exportInvoiceOrReceiptPdf({
-                            documentType: 'OFFICIAL RECEIPT',
-                            referenceNumber: p.payment_reference,
-                            companyName: 'ELIS-McCORNIEL CONSULT LTD',
-                            patientName: p.patients?.full_name || 'Patient',
-                            issueDate: p.payment_date,
-                            paymentMethod: p.payment_method,
-                            currency: p.currency,
-                            lines: [
-                              {
-                                description: `Payment against ${p.invoices?.invoice_number || 'Invoice'}`,
-                                unit: 'Payment',
-                                qty: 1,
-                                unitPrice: Number(p.amount),
-                                total: Number(p.amount),
-                              },
-                            ],
-                            totalAmount: Number(p.amount),
-                            amountPaid: Number(p.amount),
-                          })
-                        }
-                        className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
-                      >
-                        <Receipt className="h-3.5 w-3.5" />
-                        Receipt PDF
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            exportInvoiceOrReceiptPdf({
+                              documentType: 'OFFICIAL RECEIPT',
+                              referenceNumber: p.payment_reference,
+                              companyName: 'ELIS-McCORNIEL CONSULT LTD',
+                              patientName: p.patients?.full_name || 'Patient',
+                              issueDate: p.payment_date,
+                              paymentMethod: p.payment_method,
+                              currency: p.currency,
+                              lines: [
+                                {
+                                  description: `Payment against ${p.invoices?.invoice_number || 'Invoice'}`,
+                                  unit: 'Payment',
+                                  qty: 1,
+                                  unitPrice: Number(p.amount),
+                                  total: Number(p.amount),
+                                },
+                              ],
+                              totalAmount: Number(p.amount),
+                              amountPaid: Number(p.amount),
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[#092E69] font-semibold hover:underline cursor-pointer"
+                        >
+                          <Receipt className="h-3.5 w-3.5" />
+                          Receipt PDF
+                        </button>
+                        <AdminDeleteButton
+                          entity="payments"
+                          recordId={p.id}
+                          recordLabel={`Payment ${p.payment_reference}`}
+                          warningText="Deleting this payment also removes its linked receipt record."
+                          onDeleted={() => onRefresh()}
+                          onNotify={onNotify}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -767,6 +788,102 @@ export const FinancialReportsModule: React.FC<FinancialReportsModuleProps> = ({
               Record Payout
             </button>
           </form>
+        </AdminSurfaceCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <AdminSurfaceCard
+          title="Recorded Operational Expenses"
+          subtitle={`${expenses.length} expenses logged`}
+          icon={FileText}
+          noPadding
+        >
+          {expenses.length === 0 ? (
+            <AdminEmptyState
+              icon={FileText}
+              title="No expenses recorded yet"
+              description="Logged administrative, supply, and logistics expenses appear here."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Category</th>
+                    <th className="px-4 py-3 font-semibold">Description</th>
+                    <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {expenses.map((exp) => (
+                    <tr key={exp.id} className="hover:bg-[#F3F7FA]/60 transition-colors">
+                      <td className="px-4 py-3 font-semibold text-[#092E69]">{exp.category}</td>
+                      <td className="px-4 py-3 text-slate-600">{exp.description}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatCurrencyGHS(exp.amount)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <AdminDeleteButton
+                          entity="expenses"
+                          recordId={exp.id}
+                          recordLabel={`Expense ${exp.expense_reference}`}
+                          onDeleted={() => onRefresh()}
+                          onNotify={onNotify}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </AdminSurfaceCard>
+
+        <AdminSurfaceCard
+          title="Recorded Professional Payouts"
+          subtitle={`${staffPayouts.length} payouts logged`}
+          icon={UserCheck}
+          noPadding
+        >
+          {staffPayouts.length === 0 ? (
+            <AdminEmptyState
+              icon={UserCheck}
+              title="No staff payouts recorded yet"
+              description="Disbursed staff compensation entries appear here."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 bg-[#F3F7FA] text-[#092E69]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Reference</th>
+                    <th className="px-4 py-3 font-semibold">Period</th>
+                    <th className="px-4 py-3 font-semibold text-right">Amount</th>
+                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {staffPayouts.map((pay) => (
+                    <tr key={pay.id} className="hover:bg-[#F3F7FA]/60 transition-colors">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#092E69]">{pay.payout_reference}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600">
+                        {formatGhanaDate(pay.period_start)} – {formatGhanaDate(pay.period_end)}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formatCurrencyGHS(pay.amount)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <AdminDeleteButton
+                          entity="professional_payments"
+                          recordId={pay.id}
+                          recordLabel={`Payout ${pay.payout_reference}`}
+                          onDeleted={() => onRefresh()}
+                          onNotify={onNotify}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </AdminSurfaceCard>
       </div>
     </div>

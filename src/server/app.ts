@@ -587,13 +587,14 @@ export function createApiApp(): Express {
         deep_link: '/admin/requests',
       });
 
+      const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
       await dispatchSasuSyncSms(supabaseAdmin, {
         event_name: 'service_request_confirmation',
         recipient_type: 'requester',
         recipient_reference: recordId,
         phone_number: body.requester_phone.trim(),
         message_category: 'service_request',
-        message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare service request (${requestReference}) has been received. Our team will contact you shortly.`,
+        message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare service request (${requestReference}) has been received. Our team will contact you shortly.\nView details: ${appUrl}/request-care`,
         idempotency_key: `req_confirm_${recordId}`,
       });
     }
@@ -800,6 +801,8 @@ export function createApiApp(): Express {
     }
 
     if (supabaseAdmin) {
+      const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
+      const recId = String(insertedRecord?.id || appRef);
       try {
         await createInAppNotificationsForAdmins(supabaseAdmin, {
           event_name: 'new_recruitment_application',
@@ -812,6 +815,20 @@ export function createApiApp(): Express {
         });
       } catch {
         // Application is already persisted; do not fail applicant submission if admin alert fails.
+      }
+
+      try {
+        await dispatchSasuSyncSms(supabaseAdmin, {
+          event_name: 'recruitment_application_received',
+          recipient_type: 'applicant',
+          recipient_reference: recId,
+          phone_number: body.phone.trim(),
+          message_category: 'recruitment',
+          message_content: `ELIS-McCORNIEL CONSULT LTD: Your ${formatProfessionLabel(body.profession)} recruitment application (${appRef}) has been received. Complete your required onboarding documents and check updates here:\n${appUrl}/careers`,
+          idempotency_key: `rec_confirm_${recId}`,
+        });
+      } catch {
+        // Do not block application submission if SMS provider is temporarily unavailable.
       }
     }
 
@@ -962,12 +979,14 @@ export function createApiApp(): Express {
     }
 
     let adminSmsSent = false;
+    const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
     const adminSmsMessage = buildAdminNurseSubmittedSmsMessage({
       applicantName: String(appRow.applicant_name || fullNameConfirmed),
       applicationReference: appRef,
       phone: String(appRow.phone),
       packetReference: packetRef,
       profession: String(appRow.profession || ''),
+      adminLink: `${appUrl}/admin`,
     });
 
     for (const phone of adminPhones) {
@@ -1179,6 +1198,7 @@ export function createApiApp(): Express {
     }
 
     let adminSmsSent = false;
+    const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
     const adminSmsMessage = buildAdminCollaboratingMouSmsMessage({
       applicantName: String(appRow.applicant_name || fieldCheck.data.professional_full_name),
       applicationReference: appRef,
@@ -1186,6 +1206,7 @@ export function createApiApp(): Express {
       packetReference: packetRef,
       professionalCategory: fieldCheck.data.professional_category,
       witnessName: fieldCheck.data.witness_full_name,
+      adminLink: `${appUrl}/admin`,
     });
 
     for (const phone of adminPhones) {
@@ -1373,9 +1394,11 @@ export function createApiApp(): Express {
 
     if (isNurseApprovalOnly) {
       const nowIso = new Date().toISOString();
+      const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
       const smsContent = buildNurseApprovedNoPortalSmsMessage({
         applicantName: String(appRow.applicant_name || 'Nurse'),
         applicationReference: String(appRow.application_reference),
+        portalLink: `${appUrl}/careers`,
       });
 
       const smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
@@ -2011,13 +2034,33 @@ export function createApiApp(): Express {
 
     let smsResult = null;
     if (phone_number) {
+      const hasUrl = /https?:\/\/\S+/i.test(String(message_content || ''));
+      let finalSmsContent = String(message_content || '');
+      if (!hasUrl) {
+        const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
+        const fallbackPath =
+          recipient_type === 'family'
+            ? '/family'
+            : recipient_type === 'professional'
+              ? '/professional'
+              : recipient_type === 'admin'
+                ? '/admin'
+                : recipient_type === 'applicant'
+                  ? '/careers'
+                  : '/request-care';
+        const targetPath =
+          typeof in_app_deep_link === 'string' && in_app_deep_link.startsWith('/')
+            ? in_app_deep_link
+            : fallbackPath;
+        finalSmsContent = `${finalSmsContent}\n${appUrl}${targetPath}`;
+      }
       smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
         event_name,
         recipient_type,
         recipient_reference: recipient_reference ?? null,
         phone_number,
         message_category,
-        message_content,
+        message_content: finalSmsContent,
         idempotency_key,
       });
     }
@@ -2086,7 +2129,7 @@ export function createApiApp(): Express {
       recipient_reference: staff.id,
       phone_number: staff.phone,
       message_category: 'staff_activation',
-      message_content: `ELIS-McCORNIEL CONSULT LTD: You have been assigned a care service. Activate your professional portal account here (expires in 72h): ${activationLink}`,
+      message_content: `ELIS-McCORNIEL CONSULT LTD: You have been assigned a care service. Activate your professional portal account here (expires in 72h):\n${activationLink}`,
       idempotency_key: `staff_activate_${invite.id}`,
     });
 
@@ -2405,7 +2448,7 @@ export function createApiApp(): Express {
       recipient_reference: serviceReq.id,
       phone_number: serviceReq.requester_phone,
       message_category: 'portal_activation',
-      message_content: `ELIS-McCORNIEL CONSULT LTD: Your care request (${serviceReq.request_reference}) is confirmed! Create your password to open your Family Portal, complete the Client Registration & Agreement form, and verify with your thumbprint (link valid 7 days): ${activationLink}`,
+      message_content: `ELIS-McCORNIEL CONSULT LTD: Your care request (${serviceReq.request_reference}) is confirmed! Create your password to open your Family Portal, complete the Client Registration & Agreement form, and verify with your thumbprint (link valid 7 days):\n${activationLink}`,
       idempotency_key: `family_portal_invite_${invite.id}`,
     });
 
@@ -2824,6 +2867,7 @@ export function createApiApp(): Express {
       if (adm.phone?.trim()) ownerPhones.add(adm.phone.trim());
     }
 
+    const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
     let smsDispatched = false;
     const smsResults: unknown[] = [];
     for (const phone of ownerPhones) {
@@ -2833,7 +2877,7 @@ export function createApiApp(): Express {
         recipient_reference: agreement.id,
         phone_number: phone,
         message_category: 'client_agreement',
-        message_content: `${companyName}: Client ${signedByName} has completed Registration & MOU (${agreement.agreement_reference}) for patient ${agreement_data.client.name} with verified ${finger_label} thumbprint (Digest: ${fingerprintDigest.slice(0, 12).toUpperCase()}). Open Admin Portal to review.`,
+        message_content: `${companyName}: Client ${signedByName} has completed Registration & MOU (${agreement.agreement_reference}) for patient ${agreement_data.client.name} with verified ${finger_label} thumbprint (Digest: ${fingerprintDigest.slice(0, 12).toUpperCase()}). Open Admin Portal to review.\nReview here: ${appUrl}/admin`,
         idempotency_key: `agreement_signed_${agreement.id}_${phone.replace(/\D/g, '')}`,
       });
       smsResults.push(smsRes);
@@ -2908,6 +2952,239 @@ export function createApiApp(): Express {
       .eq('family_account_id', fa.id);
 
     return res.json({ status: 'recorded' });
+  });
+
+  // Admin: Permanent FK-safe record deletion across all Admin Dashboard modules
+  app.delete('/api/admin/records/:entity/:id', async (req: Request, res: Response) => {
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return res.status(503).json({ error: 'Supabase service-role credentials not configured.' });
+    }
+
+    const caller = await authenticateCaller(req, supabaseAdmin);
+    if (!caller || !['super_admin', 'admin'].includes(caller.profile.role)) {
+      return res.status(403).json({ error: 'Authorised administrator access required.' });
+    }
+
+    const entity = String(req.params.entity || '').trim();
+    const id = String(req.params.id || '').trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(id)) {
+      return res.status(400).json({ error: 'A valid record UUID is required.' });
+    }
+
+    const safeDeleteEq = async (table: string, column: string, value: string) => {
+      const { error } = await supabaseAdmin.from(table).delete().eq(column, value);
+      if (error && !isMissingTableError(error)) {
+        throw new Error(`Failed deleting from ${table}: ${error.message}`);
+      }
+    };
+
+    const safeDeleteIn = async (table: string, column: string, values: string[]) => {
+      if (values.length === 0) return;
+      const { error } = await supabaseAdmin.from(table).delete().in(column, values);
+      if (error && !isMissingTableError(error)) {
+        throw new Error(`Failed deleting from ${table}: ${error.message}`);
+      }
+    };
+
+    const safeUnlinkEq = async (table: string, matchCol: string, value: string, targetCol: string) => {
+      const { error } = await supabaseAdmin
+        .from(table)
+        .update({ [targetCol]: null })
+        .eq(matchCol, value);
+      if (error && !isMissingTableError(error)) {
+        throw new Error(`Failed updating ${table}: ${error.message}`);
+      }
+    };
+
+    try {
+      switch (entity) {
+        case 'patients': {
+          const [{ data: invRows }, { data: payRows }] = await Promise.all([
+            supabaseAdmin.from('invoices').select('id').eq('patient_id', id),
+            supabaseAdmin.from('payments').select('id').eq('patient_id', id),
+          ]);
+          const invIds = (invRows || []).map((r) => String(r.id));
+          const payIds = (payRows || []).map((r) => String(r.id));
+          await safeDeleteIn('receipts', 'payment_id', payIds);
+          await safeDeleteIn('receipts', 'invoice_id', invIds);
+          await safeDeleteEq('payments', 'patient_id', id);
+          await safeDeleteEq('invoices', 'patient_id', id);
+          await safeDeleteEq('service_completion_submissions', 'patient_id', id);
+          await safeDeleteEq('clinical_reports', 'patient_id', id);
+          await safeDeleteEq('handover_records', 'patient_id', id);
+          await safeDeleteEq('shifts', 'patient_id', id);
+          await safeDeleteEq('appointments', 'patient_id', id);
+          await safeDeleteEq('professional_assignments', 'patient_id', id);
+          await safeDeleteEq('care_arrangements', 'patient_id', id);
+          await safeDeleteEq('care_plans', 'patient_id', id);
+          await safeDeleteEq('patient_consents', 'patient_id', id);
+          await safeDeleteEq('patient_procedures', 'patient_id', id);
+          await safeDeleteEq('patient_medications', 'patient_id', id);
+          await safeDeleteEq('patient_assessments', 'patient_id', id);
+          await safeDeleteEq('patient_medical_history', 'patient_id', id);
+          await safeDeleteEq('emergency_contacts', 'patient_id', id);
+          await safeDeleteEq('client_agreements', 'patient_id', id);
+          await safeDeleteEq('family_invitations', 'patient_id', id);
+          await safeDeleteEq('document_records', 'patient_id', id);
+          await safeUnlinkEq('service_requests', 'converted_patient_id', id, 'converted_patient_id');
+          await safeDeleteEq('patients', 'id', id);
+          break;
+        }
+        case 'service_requests': {
+          await safeDeleteEq('family_invitations', 'service_request_id', id);
+          await safeUnlinkEq('client_agreements', 'service_request_id', id, 'service_request_id');
+          await safeUnlinkEq('care_arrangements', 'service_request_id', id, 'service_request_id');
+          await safeDeleteEq('service_requests', 'id', id);
+          break;
+        }
+        case 'care_arrangements': {
+          const { data: shiftRows } = await supabaseAdmin
+            .from('shifts')
+            .select('id')
+            .eq('care_arrangement_id', id);
+          const shiftIds = (shiftRows || []).map((r) => String(r.id));
+          await safeDeleteIn('service_completion_submissions', 'shift_id', shiftIds);
+          await safeDeleteEq('service_completion_submissions', 'care_arrangement_id', id);
+          await safeDeleteIn('handover_records', 'shift_id', shiftIds);
+          await safeDeleteEq('shifts', 'care_arrangement_id', id);
+          await safeDeleteEq('professional_assignments', 'care_arrangement_id', id);
+          await safeUnlinkEq('clinical_reports', 'care_arrangement_id', id, 'care_arrangement_id');
+          await safeUnlinkEq('appointments', 'care_arrangement_id', id, 'care_arrangement_id');
+          await safeUnlinkEq('invoices', 'care_arrangement_id', id, 'care_arrangement_id');
+          await safeUnlinkEq('document_records', 'care_arrangement_id', id, 'care_arrangement_id');
+          await safeDeleteEq('care_arrangements', 'id', id);
+          break;
+        }
+        case 'staff_profiles': {
+          await safeDeleteEq('service_completion_submissions', 'staff_profile_id', id);
+          await safeDeleteEq('clinical_reports', 'author_staff_id', id);
+          await safeDeleteEq('handover_records', 'from_staff_id', id);
+          await safeUnlinkEq('handover_records', 'to_staff_id', id, 'to_staff_id');
+          await safeDeleteEq('professional_payments', 'staff_profile_id', id);
+          await safeDeleteEq('professional_assignments', 'staff_profile_id', id);
+          await safeUnlinkEq('shifts', 'staff_profile_id', id, 'staff_profile_id');
+          await safeUnlinkEq('appointments', 'staff_profile_id', id, 'staff_profile_id');
+          await safeUnlinkEq('media_assets', 'staff_profile_id', id, 'staff_profile_id');
+          await safeUnlinkEq('document_records', 'staff_profile_id', id, 'staff_profile_id');
+          await safeDeleteEq('staff_profiles', 'id', id);
+          break;
+        }
+        case 'professional_assignments': {
+          await safeUnlinkEq('shifts', 'assignment_id', id, 'assignment_id');
+          await safeUnlinkEq(
+            'professional_assignments',
+            'replaced_by_assignment_id',
+            id,
+            'replaced_by_assignment_id'
+          );
+          await safeDeleteEq('professional_assignments', 'id', id);
+          break;
+        }
+        case 'shifts': {
+          await safeDeleteEq('service_completion_submissions', 'shift_id', id);
+          await safeUnlinkEq('clinical_reports', 'shift_id', id, 'shift_id');
+          await safeDeleteEq('shifts', 'id', id);
+          break;
+        }
+        case 'invoices': {
+          await safeDeleteEq('receipts', 'invoice_id', id);
+          await safeDeleteEq('payments', 'invoice_id', id);
+          await safeDeleteEq('invoices', 'id', id);
+          break;
+        }
+        case 'payments': {
+          await safeDeleteEq('receipts', 'payment_id', id);
+          await safeDeleteEq('payments', 'id', id);
+          break;
+        }
+        case 'recruitment_applications': {
+          const { data: appRow } = await supabaseAdmin
+            .from('recruitment_applications')
+            .select('supporting_document_path')
+            .eq('id', id)
+            .maybeSingle();
+          if (appRow?.supporting_document_path) {
+            const parsed = parseRecruitmentDocuments(appRow.supporting_document_path as string);
+            const pathsToRemove = [
+              parsed.cv,
+              parsed.licence,
+              parsed.passport,
+              parsed.verification?.verification_form_path,
+            ].filter((p): p is string => Boolean(p && isSafeRecruitmentStoragePath(p)));
+            if (pathsToRemove.length > 0) {
+              await supabaseAdmin.storage
+                .from('recruitment-documents')
+                .remove(pathsToRemove)
+                .catch(() => {});
+            }
+          }
+          await safeDeleteEq('recruitment_applications', 'id', id);
+          break;
+        }
+        case 'media_assets': {
+          const { data: mediaRow } = await supabaseAdmin
+            .from('media_assets')
+            .select('storage_path')
+            .eq('id', id)
+            .maybeSingle();
+          if (mediaRow?.storage_path) {
+            await supabaseAdmin.storage
+              .from('public-media')
+              .remove([String(mediaRow.storage_path)])
+              .catch(() => {});
+          }
+          await safeDeleteEq('media_assets', 'id', id);
+          break;
+        }
+        case 'document_records': {
+          const { data: docRow } = await supabaseAdmin
+            .from('document_records')
+            .select('storage_bucket, storage_path')
+            .eq('id', id)
+            .maybeSingle();
+          if (docRow?.storage_path) {
+            await supabaseAdmin.storage
+              .from(String(docRow.storage_bucket || 'protected-documents'))
+              .remove([String(docRow.storage_path)])
+              .catch(() => {});
+          }
+          await safeDeleteEq('document_records', 'id', id);
+          break;
+        }
+        case 'clinical_reports':
+        case 'service_completion_submissions':
+        case 'expenses':
+        case 'professional_payments':
+        case 'sms_outbox':
+        case 'contact_enquiries': {
+          await safeDeleteEq(entity, 'id', id);
+          break;
+        }
+        default:
+          return res.status(400).json({ error: `Unsupported delete target: ${entity}` });
+      }
+
+      try {
+        await supabaseAdmin.from('audit_logs').insert({
+          actor_profile_id: caller.profile.id,
+          actor_role: caller.profile.role,
+          action: 'record_permanently_deleted',
+          entity_type: entity,
+          entity_id: id,
+          details: { deleted_by: caller.profile.email || caller.profile.id },
+        });
+      } catch {
+        // Record is already deleted; do not fail if audit log write fails.
+      }
+
+      return res.json({ deleted: true, entity, id });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to permanently delete record.',
+      });
+    }
   });
 
   // Admin: List all client agreements

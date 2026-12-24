@@ -9,6 +9,8 @@ interface AuthContextValue {
   staffProfile: StaffProfile | null;
   familyAccountId: string | null;
   systemStatus: SystemStatus | null;
+  systemStatusLoading: boolean;
+  systemStatusError: boolean;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -24,17 +26,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [staffProfile, setStaffProfile] = useState<StaffProfile | null>(null);
   const [familyAccountId, setFamilyAccountId] = useState<string | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+  const [systemStatusLoading, setSystemStatusLoading] = useState(false);
+  const [systemStatusError, setSystemStatusError] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const refreshSystemStatus = useCallback(async () => {
+    setSystemStatusLoading(true);
+    setSystemStatusError(false);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch('/api/system/status');
-      if (res.ok) {
-        const data = (await res.json()) as SystemStatus;
-        setSystemStatus(data);
+      const res = await fetch('/api/system/status', { signal: controller.signal });
+      if (!res.ok) {
+        setSystemStatusError(true);
+        return;
       }
+      const data = (await res.json()) as SystemStatus;
+      setSystemStatus(data);
+      setSystemStatusError(false);
     } catch {
-      // ignore transient offline fetch
+      setSystemStatusError(true);
+    } finally {
+      window.clearTimeout(timeoutId);
+      setSystemStatusLoading(false);
     }
   }, []);
 
@@ -83,10 +97,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(false);
       return;
     }
-    const { data } = await supabase.auth.getSession();
-    setSession(data.session);
-    await loadProfileData(data.session);
-    setLoading(false);
+    try {
+      const { data } = await supabase.auth.getSession();
+      setSession(data.session);
+      await loadProfileData(data.session);
+    } catch {
+      setSession(null);
+      setProfile(null);
+      setStaffProfile(null);
+      setFamilyAccountId(null);
+    } finally {
+      setLoading(false);
+    }
   }, [loadProfileData]);
 
   useEffect(() => {
@@ -178,6 +200,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         staffProfile,
         familyAccountId,
         systemStatus,
+        systemStatusLoading,
+        systemStatusError,
         loading,
         signIn,
         signOut,

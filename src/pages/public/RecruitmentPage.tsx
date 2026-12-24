@@ -129,9 +129,27 @@ export const RecruitmentPage: React.FC<RecruitmentPageProps> = ({ onNavigate }) 
           },
         }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        error?: string;
+        application_reference?: string;
+        nurse_packet_token?: string;
+        profession?: string;
+      } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as typeof data;
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok) {
-        setError(data.error || 'Failed to submit application.');
+        setError(
+          data.error ||
+            `Unable to submit application (server returned HTTP ${res.status}). Please try again shortly.`
+        );
+      } else if (!data.application_reference) {
+        setError('Server did not return an application reference. Please try again.');
       } else {
         setAppRef(data.application_reference);
         if (data.nurse_packet_token) {

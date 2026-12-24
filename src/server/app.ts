@@ -332,28 +332,32 @@ export function createApiApp(): Express {
     let hasInitialAdmin = false;
     let dbSchemaReady = false;
 
-    if (supabaseAdmin) {
-      const { count, error } = await supabaseAdmin
-        .from('profiles')
-        .select('id', { count: 'exact', head: true })
-        .in('role', ['super_admin', 'admin']);
+    try {
+      if (supabaseAdmin) {
+        const { count, error } = await supabaseAdmin
+          .from('profiles')
+          .select('id', { count: 'exact', head: true })
+          .in('role', ['super_admin', 'admin']);
 
-      if (!error) {
-        dbSchemaReady = true;
-        hasInitialAdmin = (count ?? 0) > 0;
-      }
-    } else {
-      const supabasePublic = getSupabasePublic();
-      if (supabasePublic) {
-        const { data: rpcStatus, error: rpcErr } = await supabasePublic.rpc(
-          'get_initial_setup_status'
-        );
-        if (!rpcErr && rpcStatus && typeof rpcStatus === 'object') {
-          const parsed = rpcStatus as { db_schema_ready?: boolean; has_initial_admin?: boolean };
-          dbSchemaReady = Boolean(parsed.db_schema_ready);
-          hasInitialAdmin = Boolean(parsed.has_initial_admin);
+        if (!error) {
+          dbSchemaReady = true;
+          hasInitialAdmin = (count ?? 0) > 0;
+        }
+      } else {
+        const supabasePublic = getSupabasePublic();
+        if (supabasePublic) {
+          const { data: rpcStatus, error: rpcErr } = await supabasePublic.rpc(
+            'get_initial_setup_status'
+          );
+          if (!rpcErr && rpcStatus && typeof rpcStatus === 'object') {
+            const parsed = rpcStatus as { db_schema_ready?: boolean; has_initial_admin?: boolean };
+            dbSchemaReady = Boolean(parsed.db_schema_ready);
+            hasInitialAdmin = Boolean(parsed.has_initial_admin);
+          }
         }
       }
+    } catch {
+      // Keep safe defaults so the portal login form remains accessible during transient DB errors.
     }
 
     res.json({
@@ -796,15 +800,19 @@ export function createApiApp(): Express {
     }
 
     if (supabaseAdmin) {
-      await createInAppNotificationsForAdmins(supabaseAdmin, {
-        event_name: 'new_recruitment_application',
-        category: 'Recruitment',
-        title: `New Recruitment Application (${appRef})`,
-        message: isNurse
-          ? `${body.applicant_name.trim()} applied as a Registered Nurse and is now reviewing/signing the Codes of Conduct, MOU & Registered Nurse Care Plan.`
-          : `${body.applicant_name.trim()} applied as a ${formatProfessionLabel(body.profession)} and is now completing the Collaborating Healthcare Professionals MoU.`,
-        deep_link: '/admin/recruitment',
-      });
+      try {
+        await createInAppNotificationsForAdmins(supabaseAdmin, {
+          event_name: 'new_recruitment_application',
+          category: 'Recruitment',
+          title: `New Recruitment Application (${appRef})`,
+          message: isNurse
+            ? `${body.applicant_name.trim()} applied as a Registered Nurse and is now reviewing/signing the Codes of Conduct, MOU & Registered Nurse Care Plan.`
+            : `${body.applicant_name.trim()} applied as a ${formatProfessionLabel(body.profession)} and is now completing the Collaborating Healthcare Professionals MoU.`,
+          deep_link: '/admin/recruitment',
+        });
+      } catch {
+        // Application is already persisted; do not fail applicant submission if admin alert fails.
+      }
     }
 
     return res.status(201).json({

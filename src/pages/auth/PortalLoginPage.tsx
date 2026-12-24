@@ -16,16 +16,25 @@ import { BrandMark } from '../../components/BrandMark';
 import { BrandLogoSpinner } from '../../components/BrandLogoSpinner';
 import { OPTIMIZED_IMAGES } from '../../utils/optimizedImages';
 import { useAuth } from '../../hooks/useAuth';
-import { supabase } from '../../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface PortalLoginPageProps {
   onNavigate: (path: string) => void;
 }
 
 export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) => {
-  const { signIn, systemStatus, refreshSystemStatus, refreshAuth, profile } = useAuth();
+  const {
+    signIn,
+    systemStatus,
+    systemStatusLoading,
+    systemStatusError,
+    refreshSystemStatus,
+    refreshAuth,
+    profile,
+  } = useAuth();
   const [mode, setMode] = useState<'login' | 'reset' | 'bootstrap'>('login');
   const hasAutoSelectedInitialMode = useRef(false);
+  const hasRequestedInitialStatus = useRef(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
 
   const [email, setEmail] = useState('');
@@ -57,6 +66,18 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
       setMode('bootstrap');
     }
   }, [systemStatus]);
+
+  useEffect(() => {
+    if (
+      !systemStatus &&
+      !systemStatusLoading &&
+      !systemStatusError &&
+      !hasRequestedInitialStatus.current
+    ) {
+      hasRequestedInitialStatus.current = true;
+      void refreshSystemStatus();
+    }
+  }, [systemStatus, systemStatusLoading, systemStatusError, refreshSystemStatus]);
 
   const handleRecheckStatus = async () => {
     setCheckingStatus(true);
@@ -217,6 +238,12 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
     }
   };
 
+  const supabaseReadyForClientAuth = systemStatus
+    ? systemStatus.supabasePublicConfigured
+    : isSupabaseConfigured;
+  const showMissingSupabaseNotice = systemStatus
+    ? !systemStatus.supabasePublicConfigured
+    : !isSupabaseConfigured && !systemStatusLoading;
   const noAdminExists = Boolean(systemStatus && !systemStatus.hasInitialAdmin);
   const canSubmitBootstrap = Boolean(
     systemStatus?.dbSchemaReady &&
@@ -224,6 +251,7 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
       (systemStatus?.supabaseAdminConfigured || systemStatus?.supabasePublicConfigured)
   );
   const activeMode = systemStatus?.hasInitialAdmin && mode === 'bootstrap' ? 'login' : mode;
+  const showInitialStatusSpinner = !systemStatus && systemStatusLoading && !systemStatusError;
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#092E69] flex flex-col justify-between py-8 sm:py-10 px-4 sm:px-6 lg:px-8">
@@ -365,8 +393,33 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
             </div>
           )}
 
+          {/* Non-blocking notice if the server status endpoint could not be reached */}
+          {!systemStatus && systemStatusError && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2 text-xs text-amber-950 shadow-lg">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <AlertCircle className="h-4 w-4 text-amber-800 shrink-0" />
+                  <span>Setup Status Check Unavailable</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRecheckStatus()}
+                  disabled={checkingStatus}
+                  className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${checkingStatus ? 'animate-spin' : ''}`} />
+                  <span>{checkingStatus ? 'Checking...' : 'Re-check'}</span>
+                </button>
+              </div>
+              <p>
+                Could not reach the server status check. Existing administrators and staff can still
+                sign in below.
+              </p>
+            </div>
+          )}
+
           {/* System Integration Readiness Notice when public Supabase credentials are missing */}
-          {systemStatus && !systemStatus.supabasePublicConfigured && (
+          {showMissingSupabaseNotice && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-2.5 text-xs text-amber-950 shadow-lg">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-bold text-sm">Supabase Configuration Required</p>
@@ -425,7 +478,7 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
             )}
 
           <div className="rounded-2xl border border-white/25 border-t-4 border-t-[#079D8B] bg-white p-6 sm:p-8 shadow-2xl">
-            {!systemStatus ? (
+            {showInitialStatusSpinner ? (
               <BrandLogoSpinner
                 variant="inline"
                 label="Checking portal setup status..."
@@ -600,7 +653,7 @@ export const PortalLoginPage: React.FC<PortalLoginPageProps> = ({ onNavigate }) 
 
                     <button
                       type="submit"
-                      disabled={submitting || !systemStatus.supabasePublicConfigured}
+                      disabled={submitting || !supabaseReadyForClientAuth}
                       className="w-full min-h-[44px] rounded-lg bg-[#092E69] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#06214D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#092E69] disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       {submitting ? 'Signing In...' : 'Sign In'}

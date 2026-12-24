@@ -1,4 +1,4 @@
-import { formatProfessionLabel, isRegisteredNurseProfession } from './nurseOnboardingDocs';
+import { formatProfessionLabel, isRegisteredNurseProfession } from './nurseOnboardingDocs.js';
 import type { ThumbprintMetrics } from './clientAgreement';
 
 export interface MouClause {

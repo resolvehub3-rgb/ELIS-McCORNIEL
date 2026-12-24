@@ -246,9 +246,31 @@ export const NurseOnboardingPacket: React.FC<NurseOnboardingPacketProps> = (prop
           thumbprint_metrics: thumbprint.metrics,
         }),
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: {
+        error?: string;
+        packet_reference?: string;
+        signed_at?: string;
+        fingerprint_digest?: string;
+        admin_sms_sent?: boolean;
+        packet?: NurseSignedPacketResult['packet'];
+      } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as typeof data;
+        } catch {
+          data = {};
+        }
+      }
       if (!res.ok) {
-        setError(data.error || 'Unable to submit signed compliance documents. Please try again.');
+        setError(
+          data.error ||
+            `Unable to submit signed compliance documents (HTTP ${res.status}). Please try again.`
+        );
+        return;
+      }
+      if (!data.packet_reference || !data.signed_at || !data.fingerprint_digest || !data.packet) {
+        setError('Server returned an incomplete confirmation. Please try again.');
         return;
       }
 

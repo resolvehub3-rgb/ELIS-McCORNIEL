@@ -5,9 +5,13 @@ import { ServiceRequestForm } from './ServiceRequestForm';
 
 interface RequestCarePageProps {
   onNavigate: (path: string) => void;
+  selectedService?: string | null;
 }
 
-export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) => {
+export const RequestCarePage: React.FC<RequestCarePageProps> = ({
+  onNavigate,
+  selectedService,
+}) => {
   return (
     <section className="relative min-h-[calc(100vh-4.25rem)] overflow-hidden bg-[#092E69] py-10 sm:py-14 px-4 sm:px-6 lg:px-8">
       {/* Full-bleed atmospheric background image */}
@@ -128,7 +132,10 @@ export const RequestCarePage: React.FC<RequestCarePageProps> = ({ onNavigate }) 
                 preferred shift, working days, gender, and feeding terms.
               </p>
             </div>
-            <ServiceRequestForm />
+            <ServiceRequestForm
+              selectedService={selectedService}
+              onShowAllServices={() => onNavigate('/request-care')}
+            />
           </div>
         </div>
       </div>

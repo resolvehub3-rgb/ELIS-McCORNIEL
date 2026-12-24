@@ -7,6 +7,7 @@ import {
   formatTermsInlineSummary,
   getMissingTermsSections,
   mapTermsToArrangementType,
+  resolveGeneralServiceFromSelection,
   serviceRequiresTermsAndConditions,
   stripEmbeddedTermsFromNotes,
   validateServiceRequestTerms,
@@ -186,3 +187,36 @@ test('serviceRequiresTermsAndConditions returns true only for Home Nursing Care'
   assert.equal(serviceRequiresTermsAndConditions(null), false);
   assert.equal(serviceRequiresTermsAndConditions(undefined), false);
 });
+
+test('resolveGeneralServiceFromSelection maps Our Services titles and slugs to form options', () => {
+  assert.equal(resolveGeneralServiceFromSelection('01. Home Nursing Care'), 'Home Nursing Care');
+  assert.equal(resolveGeneralServiceFromSelection('home-nursing'), 'Home Nursing Care');
+  assert.equal(
+    resolveGeneralServiceFromSelection('02. Medical Doctor Consultations'),
+    'Medical Doctor Consultation'
+  );
+  assert.equal(
+    resolveGeneralServiceFromSelection('doctor-consultations'),
+    'Medical Doctor Consultation'
+  );
+  assert.equal(
+    resolveGeneralServiceFromSelection('03. Physiotherapy Services'),
+    'Physiotherapy & Rehabilitation'
+  );
+  assert.equal(
+    resolveGeneralServiceFromSelection('04. Dietician Services'),
+    'Dietician & Nutrition Services'
+  );
+  assert.equal(
+    resolveGeneralServiceFromSelection('05. Hospital Care Support'),
+    'Hospital Care (Day / Night)'
+  );
+  assert.equal(
+    resolveGeneralServiceFromSelection('06. Day, Night & 24-Hour Live-In Care'),
+    '24-Hour Live-In Care'
+  );
+  assert.equal(resolveGeneralServiceFromSelection('Custom Wound Care'), 'Custom Wound Care');
+  assert.equal(resolveGeneralServiceFromSelection(''), null);
+  assert.equal(resolveGeneralServiceFromSelection(null), null);
+});
+

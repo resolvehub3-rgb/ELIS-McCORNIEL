@@ -68,6 +68,7 @@ const PortalLoadingFallback: React.FC<{
 const AppRouter: React.FC = () => {
   const { profile, loading } = useAuth();
   const [path, setPath] = useState(() => window.location.pathname || '/');
+  const [locationSearch, setLocationSearch] = useState(() => window.location.search || '');
   const [companySettings, setCompanySettings] = useState<CompanySettings | null>(() =>
     readPublicCache<CompanySettings>(PUBLIC_CACHE_KEYS.companySettings)
   );
@@ -125,13 +126,19 @@ const AppRouter: React.FC = () => {
   }, []);
 
   const navigate = useCallback((nextPath: string) => {
-    window.history.pushState({}, '', nextPath);
-    setPath(nextPath);
+    const parsed = new URL(nextPath, window.location.origin);
+    const normalizedTarget = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    window.history.pushState({}, '', normalizedTarget);
+    setPath(parsed.pathname || '/');
+    setLocationSearch(parsed.search || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
-    const onPopState = () => setPath(window.location.pathname || '/');
+    const onPopState = () => {
+      setPath(window.location.pathname || '/');
+      setLocationSearch(window.location.search || '');
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -427,7 +434,10 @@ const AppRouter: React.FC = () => {
       <PublicLayout companySettings={companySettings} currentPath={path} onNavigate={navigate}>
         {path === '/request-care' ? (
           <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Request Form..." />}>
-            <RequestCarePage onNavigate={navigate} />
+            <RequestCarePage
+              onNavigate={navigate}
+              selectedService={new URLSearchParams(locationSearch).get('service')}
+            />
           </Suspense>
         ) : path === '/careers' ? (
           <Suspense fallback={<PortalLoadingFallback logoUrl={companySettings?.logo_url} companyName={companySettings?.company_name} label="Opening Careers Portal..." />}>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,6 +11,8 @@ import {
 import { ServiceRequestTermsSection } from '../../components/ServiceRequestTermsSection';
 import {
   EMPTY_SERVICE_REQUEST_TERMS,
+  GENERAL_REQUEST_SERVICES,
+  resolveGeneralServiceFromSelection,
   serviceRequiresTermsAndConditions,
   validateServiceRequestTerms,
   type ServiceRequestTermsRecord,
@@ -19,20 +21,11 @@ import {
 
 interface ServiceRequestFormProps {
   onSuccess?: (reference: string) => void;
+  selectedService?: string | null;
+  onShowAllServices?: () => void;
 }
 
 type FormSectionStep = 1 | 2;
-
-const GENERAL_SERVICES = [
-  'Home Nursing Care',
-  'Medical Doctor Consultation',
-  'Physiotherapy & Rehabilitation',
-  'Dietician & Nutrition Services',
-  'Hospital Care (Day / Night)',
-  'Day & Night Rotational Care',
-  '24-Hour Live-In Care',
-  'Recurring Home Healthcare',
-];
 
 const INITIAL_FORM_STATE = {
   requester_name: '',
@@ -50,16 +43,39 @@ const INITIAL_FORM_STATE = {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSuccess }) => {
+export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({
+  onSuccess,
+  selectedService,
+  onShowAllServices,
+}) => {
+  const lockedService = resolveGeneralServiceFromSelection(selectedService);
+  const serviceOptions: ReadonlyArray<string> = lockedService
+    ? [lockedService]
+    : GENERAL_REQUEST_SERVICES;
   const formTopRef = useRef<HTMLDivElement | null>(null);
   const [step, setStep] = useState<FormSectionStep>(1);
-  const [form, setForm] = useState(INITIAL_FORM_STATE);
+  const [form, setForm] = useState(() => ({
+    ...INITIAL_FORM_STATE,
+    general_service_required: lockedService ?? INITIAL_FORM_STATE.general_service_required,
+  }));
   const [terms, setTerms] = useState<ServiceRequestTermsSelection>(EMPTY_SERVICE_REQUEST_TERMS);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [submittedTerms, setSubmittedTerms] = useState<ServiceRequestTermsRecord | null>(null);
   const requiresTerms = serviceRequiresTermsAndConditions(form.general_service_required);
+
+  useEffect(() => {
+    if (!lockedService) return;
+    setForm((prev) =>
+      prev.general_service_required === lockedService
+        ? prev
+        : { ...prev, general_service_required: lockedService }
+    );
+    if (!serviceRequiresTermsAndConditions(lockedService)) {
+      setStep(1);
+    }
+  }, [lockedService]);
 
   const scrollToFormTop = () => {
     window.requestAnimationFrame(() => {
@@ -275,7 +291,11 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                 setSubmittedRef(null);
                 setSubmittedTerms(null);
                 setTerms(EMPTY_SERVICE_REQUEST_TERMS);
-                setForm(INITIAL_FORM_STATE);
+                setForm({
+                  ...INITIAL_FORM_STATE,
+                  general_service_required:
+                    lockedService ?? INITIAL_FORM_STATE.general_service_required,
+                });
                 setError(null);
                 setStep(1);
               }}
@@ -487,12 +507,26 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({ onSucces
                   onChange={(e) => handleFieldChange('general_service_required', e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#079D8B] focus:outline-none"
                 >
-                  {GENERAL_SERVICES.map((srv) => (
+                  {serviceOptions.map((srv) => (
                     <option key={srv} value={srv}>
                       {srv}
                     </option>
                   ))}
                 </select>
+                {lockedService && (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
+                    <span>Selected from Our Services.</span>
+                    {onShowAllServices && (
+                      <button
+                        type="button"
+                        onClick={onShowAllServices}
+                        className="font-semibold text-[#057D6E] underline underline-offset-2 hover:text-[#04685B] cursor-pointer"
+                      >
+                        Show all services
+                      </button>
+                    )}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="req-location" className="block text-xs font-semibold text-[#092E69] mb-1.5">

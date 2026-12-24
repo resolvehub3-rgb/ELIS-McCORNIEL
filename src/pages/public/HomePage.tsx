@@ -35,6 +35,7 @@ import {
 } from '../../utils/seo';
 import { InstagramMark, TikTokMark } from '../../components/SocialIcons';
 import { ServiceRequestForm } from './ServiceRequestForm';
+import { resolveGeneralServiceFromSelection } from '../../utils/serviceRequestTerms';
 import { OPTIMIZED_IMAGES, type ResponsiveImageAsset } from '../../utils/optimizedImages';
 
 interface HomePageProps {
@@ -665,7 +666,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => onNavigate('/request-care')}
+                      onClick={() => {
+                        const targetService =
+                          resolveGeneralServiceFromSelection(srv.title) ||
+                          resolveGeneralServiceFromSelection(srv.slug) ||
+                          srv.title;
+                        onNavigate(`/request-care?service=${encodeURIComponent(targetService)}`);
+                      }}
                       className="inline-flex min-h-[36px] items-center rounded-md px-2.5 py-1.5 -mr-2.5 text-xs font-semibold text-[#057D6E] hover:bg-[#EAF7F4] hover:text-[#04685B] cursor-pointer transition-colors"
                     >
                       Request →

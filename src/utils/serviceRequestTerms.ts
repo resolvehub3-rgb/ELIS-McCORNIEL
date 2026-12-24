@@ -463,3 +463,59 @@ export function mapTermsToArrangementType(
   if (terms.working_days === 'monthly') return 'monthly_care';
   return 'shift_12h';
 }
+
+export const GENERAL_REQUEST_SERVICES = [
+  'Home Nursing Care',
+  'Medical Doctor Consultation',
+  'Physiotherapy & Rehabilitation',
+  'Dietician & Nutrition Services',
+  'Hospital Care (Day / Night)',
+  'Day & Night Rotational Care',
+  '24-Hour Live-In Care',
+  'Recurring Home Healthcare',
+] as const;
+
+export function resolveGeneralServiceFromSelection(
+  raw: string | null | undefined
+): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^\d+\.\s*/, '');
+  if (!cleaned) return null;
+
+  const lower = cleaned.toLowerCase();
+  const exact = GENERAL_REQUEST_SERVICES.find((srv) => srv.toLowerCase() === lower);
+  if (exact) return exact;
+
+  if (lower === 'home-nursing' || lower.includes('home nursing') || lower.includes('nursing care')) {
+    return 'Home Nursing Care';
+  }
+  if (lower === 'doctor-consultations' || lower.includes('doctor') || lower.includes('physician')) {
+    return 'Medical Doctor Consultation';
+  }
+  if (lower === 'physiotherapy' || lower.includes('physio')) {
+    return 'Physiotherapy & Rehabilitation';
+  }
+  if (
+    lower === 'dietician-services' ||
+    lower.includes('dietician') ||
+    lower.includes('dietitian') ||
+    lower.includes('nutrition')
+  ) {
+    return 'Dietician & Nutrition Services';
+  }
+  if (lower === 'hospital-care' || lower.includes('hospital care')) {
+    return 'Hospital Care (Day / Night)';
+  }
+  if (lower === 'day-night-24h' || lower.includes('live-in') || lower.includes('live in')) {
+    return '24-Hour Live-In Care';
+  }
+  if (lower.includes('rotational')) {
+    return 'Day & Night Rotational Care';
+  }
+  if (lower.includes('recurring')) {
+    return 'Recurring Home Healthcare';
+  }
+
+  return cleaned;
+}
+

@@ -166,9 +166,9 @@ export const FamilyActivationPage: React.FC<FamilyActivationPageProps> = ({ onNa
                 </p>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Create your password below to open your Family Portal. Your{' '}
-                <strong>Client Registration &amp; Agreement (MOU)</strong> with thumbprint
-                verification will open automatically right after you sign in.
+                Create your password below to activate your account and access your Family Portal
+                immediately. Any required registration or care agreement forms will appear right
+                after you sign in.
               </p>
 
               {error && (

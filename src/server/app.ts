@@ -47,6 +47,7 @@ import {
   resolveBaseUrl,
 } from '../utils/seo.js';
 import {
+  buildFamilyPortalActivationSmsMessage,
   embedTermsInNotesFallback,
   extractServiceRequestTerms,
   formatTermsInlineSummary,
@@ -2346,8 +2347,12 @@ export function createApiApp(): Express {
       patient_id?: string;
     };
 
-    if (!service_request_id) {
-      return res.status(400).json({ error: 'service_request_id is required.' });
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!service_request_id || !uuidRegex.test(service_request_id)) {
+      return res.status(400).json({ error: 'A valid service_request_id UUID is required.' });
+    }
+    if (patient_id && !uuidRegex.test(patient_id)) {
+      return res.status(400).json({ error: 'patient_id must be a valid UUID.' });
     }
 
     const { data: serviceReq } = await supabaseAdmin
@@ -2371,52 +2376,70 @@ export function createApiApp(): Express {
       .limit(1)
       .maybeSingle();
 
-    // Ensure a pending client_agreements record exists for this service request / patient
-    let { data: agreement } = await supabaseAdmin
-      .from('client_agreements')
-      .select('*')
-      .eq('service_request_id', serviceReq.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!agreement) {
-      const extractedTerms = extractServiceRequestTerms(serviceReq);
-      const initialData = buildInitialAgreementDataFromRequest({
-        requester_name: serviceReq.requester_name,
-        requester_phone: serviceReq.requester_phone,
-        requester_email: serviceReq.requester_email,
-        patient_name: serviceReq.patient_name,
-        patient_location: serviceReq.patient_location,
-        general_care_requirements: serviceReq.general_care_requirements,
-        terms: extractedTerms,
-        manager_name: settings?.manager_name,
-      });
-
-      const agreementRef = generateReferenceCode('EMC-MOU');
-      const { data: createdAgreement, error: agrErr } = await supabaseAdmin
+    // Ensure a pending client_agreements record exists when migration 006 is applied (non-blocking so activation SMS always sends)
+    let agreement: { id: string; agreement_reference: string } | null = null;
+    let agreementWarning: string | null = null;
+    try {
+      const { data: existingAgreement, error: agrLookupErr } = await supabaseAdmin
         .from('client_agreements')
-        .insert({
-          agreement_reference: agreementRef,
-          service_request_id: serviceReq.id,
-          patient_id: resolvedPatientId,
-          status: 'pending_signature',
-          agreement_data: initialData,
-        })
-        .select()
-        .single();
+        .select('id, agreement_reference')
+        .eq('service_request_id', serviceReq.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-      if (agrErr) {
-        return res.status(500).json({
-          error: `Unable to initialize Client Agreement record. Ensure migration 006 is applied: ${agrErr.message}`,
+      if (agrLookupErr) {
+        agreementWarning = `Client Agreement record could not be queried (${agrLookupErr.message}).`;
+      } else if (existingAgreement) {
+        agreement = existingAgreement;
+      } else {
+        const extractedTerms = extractServiceRequestTerms(serviceReq);
+        const initialData = buildInitialAgreementDataFromRequest({
+          requester_name: serviceReq.requester_name,
+          requester_phone: serviceReq.requester_phone,
+          requester_email: serviceReq.requester_email,
+          patient_name: serviceReq.patient_name,
+          patient_location: serviceReq.patient_location,
+          general_care_requirements: serviceReq.general_care_requirements,
+          terms: extractedTerms,
+          manager_name: settings?.manager_name,
         });
+
+        const agreementRef = generateReferenceCode('EMC-MOU');
+        const { data: createdAgreement, error: agrErr } = await supabaseAdmin
+          .from('client_agreements')
+          .insert({
+            agreement_reference: agreementRef,
+            service_request_id: serviceReq.id,
+            patient_id: resolvedPatientId,
+            status: 'pending_signature',
+            agreement_data: initialData,
+          })
+          .select('id, agreement_reference')
+          .single();
+
+        if (agrErr) {
+          agreementWarning = `Client Agreement record could not be initialized (${agrErr.message}).`;
+        } else {
+          agreement = createdAgreement;
+        }
       }
-      agreement = createdAgreement;
+    } catch (err) {
+      agreementWarning = `Client Agreement initialization skipped (${err instanceof Error ? err.message : 'unknown error'}).`;
     }
 
-    const rawToken = crypto.randomBytes(24).toString('hex');
+    const nowIso = new Date().toISOString();
+    // Expire any previous unused activation links for this request so only the latest link works
+    await supabaseAdmin
+      .from('family_invitations')
+      .update({ expires_at: nowIso })
+      .eq('service_request_id', serviceReq.id)
+      .is('used_at', null);
+
+    const validDays = 7;
+    const rawToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = sha256Hex(rawToken);
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + validDays * 24 * 60 * 60 * 1000).toISOString();
 
     const { data: invite, error: invErr } = await supabaseAdmin
       .from('family_invitations')
@@ -2440,7 +2463,13 @@ export function createApiApp(): Express {
     }
 
     const appUrl = resolveRequestBaseUrl(req).replace(/\/$/, '');
-    const activationLink = `${appUrl}/family-activate?token=${rawToken}`;
+    const activationLink = `${appUrl}/family-activate?token=${encodeURIComponent(rawToken)}`;
+    const smsMessage = buildFamilyPortalActivationSmsMessage({
+      requesterName: serviceReq.requester_name,
+      requestReference: serviceReq.request_reference,
+      activationLink,
+      validDays,
+    });
 
     const smsResult = await dispatchSasuSyncSms(supabaseAdmin, {
       event_name: 'family_portal_activation_invite',
@@ -2448,7 +2477,7 @@ export function createApiApp(): Express {
       recipient_reference: serviceReq.id,
       phone_number: serviceReq.requester_phone,
       message_category: 'portal_activation',
-      message_content: `ELIS-McCORNIEL CONSULT LTD: Your care request (${serviceReq.request_reference}) is confirmed! Create your password to open your Family Portal, complete the Client Registration & Agreement form, and verify with your thumbprint (link valid 7 days):\n${activationLink}`,
+      message_content: smsMessage,
       idempotency_key: `family_portal_invite_${invite.id}`,
     });
 
@@ -2460,18 +2489,21 @@ export function createApiApp(): Express {
       entity_id: serviceReq.id,
       details: {
         invitation_id: invite.id,
-        agreement_id: agreement.id,
-        agreement_reference: agreement.agreement_reference,
+        agreement_id: agreement?.id || null,
+        agreement_reference: agreement?.agreement_reference || null,
+        sms_status: smsResult.status,
       },
     });
 
     return res.json({
       status: 'invited',
       invitation_id: invite.id,
-      agreement_id: agreement.id,
-      agreement_reference: agreement.agreement_reference,
+      agreement_id: agreement?.id || null,
+      agreement_reference: agreement?.agreement_reference || null,
+      agreement_warning: agreementWarning,
       expires_at: expiresAt,
       activation_link: activationLink,
+      sms_message: smsMessage,
       sms: smsResult,
     });
   });
@@ -2580,7 +2612,24 @@ export function createApiApp(): Express {
 
     const userId = authData.user.id;
 
-    await supabaseAdmin.from('profiles').insert({
+    // Atomically mark invitation redeemed before creating app records to prevent race conditions
+    const { data: redeemed, error: redeemErr } = await supabaseAdmin
+      .from('family_invitations')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', invite.id)
+      .is('used_at', null)
+      .gt('expires_at', new Date().toISOString())
+      .select('id')
+      .maybeSingle();
+
+    if (redeemErr || !redeemed) {
+      await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => undefined);
+      return res.status(409).json({
+        error: 'This activation link has already been used or has expired.',
+      });
+    }
+
+    const { error: profileErr } = await supabaseAdmin.from('profiles').insert({
       id: userId,
       email: normalizedEmail,
       phone: invite.requester_phone,
@@ -2588,6 +2637,15 @@ export function createApiApp(): Express {
       role: 'family_representative',
       account_status: 'active',
     });
+
+    if (profileErr) {
+      await supabaseAdmin
+        .from('family_invitations')
+        .update({ used_at: null })
+        .eq('id', invite.id);
+      await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => undefined);
+      return res.status(500).json({ error: profileErr.message || 'Failed creating user profile.' });
+    }
 
     const { data: familyAccount, error: famErr } = await supabaseAdmin
       .from('family_accounts')
@@ -2602,6 +2660,12 @@ export function createApiApp(): Express {
       .single();
 
     if (famErr || !familyAccount) {
+      await supabaseAdmin.from('profiles').delete().eq('id', userId);
+      await supabaseAdmin
+        .from('family_invitations')
+        .update({ used_at: null })
+        .eq('id', invite.id);
+      await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => undefined);
       return res.status(500).json({ error: famErr?.message || 'Failed creating family account.' });
     }
 
@@ -2614,16 +2678,11 @@ export function createApiApp(): Express {
       });
     }
 
-    // Link existing agreement (created on request confirmation) to this new family account
+    // Link existing agreement (if initialized on request confirmation) to this new family account
     await supabaseAdmin
       .from('client_agreements')
       .update({ family_account_id: familyAccount.id, updated_at: new Date().toISOString() })
       .eq('service_request_id', invite.service_request_id);
-
-    await supabaseAdmin
-      .from('family_invitations')
-      .update({ used_at: new Date().toISOString() })
-      .eq('id', invite.id);
 
     await supabaseAdmin.from('audit_logs').insert({
       actor_profile_id: userId,

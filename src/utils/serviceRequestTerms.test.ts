@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildFamilyPortalActivationSmsMessage,
   buildTermsPlainTextBlock,
   embedTermsInNotesFallback,
   extractServiceRequestTerms,
@@ -12,6 +13,7 @@ import {
   stripEmbeddedTermsFromNotes,
   validateServiceRequestTerms,
 } from './serviceRequestTerms';
+import { sanitizeSmsPrivacyMessage } from './healthcare';
 
 test('validateServiceRequestTerms accepts complete live-in 24-hour selection', () => {
   const result = validateServiceRequestTerms({
@@ -218,5 +220,32 @@ test('resolveGeneralServiceFromSelection maps Our Services titles and slugs to f
   assert.equal(resolveGeneralServiceFromSelection('Custom Wound Care'), 'Custom Wound Care');
   assert.equal(resolveGeneralServiceFromSelection(''), null);
   assert.equal(resolveGeneralServiceFromSelection(null), null);
+});
+
+test('buildFamilyPortalActivationSmsMessage formats a professional privacy-safe activation SMS', () => {
+  const link = 'https://www.elismccornielconsultltd.com/family-activate?token=abc_123-XYZ';
+  const msg = buildFamilyPortalActivationSmsMessage({
+    requesterName: 'Kwame Mensah',
+    requestReference: 'EMC-REQ-20261225-AB12',
+    activationLink: link,
+    validDays: 7,
+  });
+
+  assert.match(msg, /ELIS-McCORNIEL CONSULT LTD/);
+  assert.match(msg, /^Dear Kwame,/);
+  assert.match(msg, /EMC-REQ-20261225-AB12/);
+  assert.match(msg, /approved/i);
+  assert.match(msg, /set your password/i);
+  assert.match(msg, /valid 7 days/i);
+  assert.ok(msg.endsWith(link), 'SMS should end cleanly with the clickable activation link');
+  assert.equal(sanitizeSmsPrivacyMessage(msg), msg);
+
+  const fallbackGreeting = buildFamilyPortalActivationSmsMessage({
+    requesterName: '   ',
+    requestReference: 'EMC-REQ-99',
+    activationLink: link,
+  });
+  assert.match(fallbackGreeting, /^Hello,/);
+  assert.equal(sanitizeSmsPrivacyMessage(fallbackGreeting), fallbackGreeting);
 });
 

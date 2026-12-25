@@ -489,6 +489,7 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   const { profile } = useAuth();
   const [rejectTarget, setRejectTarget] = useState<ServiceRequest | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [confirmingReqId, setConfirmingReqId] = useState<string | null>(null);
   const [invitingReqId, setInvitingReqId] = useState<string | null>(null);
   const [issuedInvite, setIssuedInvite] = useState<{
     requestRef: string;
@@ -496,6 +497,8 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
     phone: string;
     link: string;
     smsStatus: string;
+    smsMessage?: string;
+    agreementWarning?: string | null;
     arrangementId?: string;
     patientId?: string;
   } | null>(null);
@@ -532,116 +535,126 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
   };
 
   const handleConfirmAndConvert = async (req: ServiceRequest) => {
-    if (!supabase) return;
+    if (!supabase || confirmingReqId) return;
+    setConfirmingReqId(req.id);
+    try {
+      let patientId = req.converted_patient_id;
+      if (!patientId) {
+        const ptCode = generateReferenceCode('EMC-PT');
+        const { data: pt, error: ptErr } = await supabase
+          .from('patients')
+          .insert({
+            patient_code: ptCode,
+            full_name: req.patient_name,
+            phone: req.requester_phone,
+            residential_address: req.patient_location,
+            primary_care_needs: req.general_care_requirements,
+            created_by: profile?.id || null,
+          })
+          .select()
+          .single();
 
-    let patientId = req.converted_patient_id;
-    if (!patientId) {
-      const ptCode = generateReferenceCode('EMC-PT');
-      const { data: pt, error: ptErr } = await supabase
-        .from('patients')
+        if (ptErr || !pt) {
+          onNotify(ptErr?.message || 'Unable to create patient from request.', 'err');
+          return;
+        }
+        patientId = pt.id;
+      }
+
+      const extractedTerms = extractServiceRequestTerms(req);
+      const arrangementType = mapTermsToArrangementType(extractedTerms);
+      const cleanNotes = stripEmbeddedTermsFromNotes(req.additional_notes);
+      const arrangementNotes = extractedTerms
+        ? [buildTermsPlainTextBlock(extractedTerms), cleanNotes].filter(Boolean).join('\n\n')
+        : cleanNotes || null;
+
+      const arrCode = generateReferenceCode('EMC-CAR');
+      const { data: arr, error: arrErr } = await supabase
+        .from('care_arrangements')
         .insert({
-          patient_code: ptCode,
-          full_name: req.patient_name,
-          phone: req.requester_phone,
-          residential_address: req.patient_location,
-          primary_care_needs: req.general_care_requirements,
-          created_by: profile?.id || null,
+          arrangement_code: arrCode,
+          patient_id: patientId,
+          service_request_id: req.id,
+          arrangement_type: arrangementType,
+          title: `${req.general_service_required} — ${req.patient_name}`,
+          care_location: req.patient_location,
+          start_date: req.preferred_date || new Date().toISOString().slice(0, 10),
+          is_ongoing: true,
+          status: 'active',
+          notes: arrangementNotes,
+          confirmed_by: profile?.id || null,
+          confirmed_at: new Date().toISOString(),
         })
         .select()
         .single();
 
-      if (ptErr || !pt) {
-        onNotify(ptErr?.message || 'Unable to create patient from request.', 'err');
+      if (arrErr || !arr) {
+        onNotify(arrErr?.message || 'Unable to create care arrangement.', 'err');
         return;
       }
-      patientId = pt.id;
-    }
 
-    const extractedTerms = extractServiceRequestTerms(req);
-    const arrangementType = mapTermsToArrangementType(extractedTerms);
-    const cleanNotes = stripEmbeddedTermsFromNotes(req.additional_notes);
-    const arrangementNotes = extractedTerms
-      ? [buildTermsPlainTextBlock(extractedTerms), cleanNotes].filter(Boolean).join('\n\n')
-      : cleanNotes || null;
+      await supabase
+        .from('service_requests')
+        .update({
+          status: 'confirmed',
+          converted_patient_id: patientId,
+          reviewed_by: profile?.id || null,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq('id', req.id);
 
-    const arrCode = generateReferenceCode('EMC-CAR');
-    const { data: arr, error: arrErr } = await supabase
-      .from('care_arrangements')
-      .insert({
-        arrangement_code: arrCode,
-        patient_id: patientId,
+      await supabase.from('service_request_history').insert({
         service_request_id: req.id,
-        arrangement_type: arrangementType,
-        title: `${req.general_service_required} — ${req.patient_name}`,
-        care_location: req.patient_location,
-        start_date: req.preferred_date || new Date().toISOString().slice(0, 10),
-        is_ongoing: true,
-        status: 'active',
-        notes: arrangementNotes,
-        confirmed_by: profile?.id || null,
-        confirmed_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-
-    if (arrErr || !arr) {
-      onNotify(arrErr?.message || 'Unable to create care arrangement.', 'err');
-      return;
-    }
-
-    await supabase
-      .from('service_requests')
-      .update({
-        status: 'confirmed',
-        converted_patient_id: patientId,
-        reviewed_by: profile?.id || null,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq('id', req.id);
-
-    // Issue single-use Family Portal password link & initialize Client Registration + MOU
-    const inviteRes = await authorizedFetch('/api/admin/service-requests/send-portal-invite', {
-      method: 'POST',
-      body: JSON.stringify({
-        service_request_id: req.id,
-        patient_id: patientId,
-      }),
-    });
-    const inviteJson = await inviteRes.json().catch(() => ({}));
-
-    if (inviteRes.ok && inviteJson.activation_link) {
-      setIssuedInvite({
-        requestRef: req.request_reference,
-        patientName: req.patient_name,
-        phone: req.requester_phone,
-        link: inviteJson.activation_link,
-        smsStatus: inviteJson.sms?.status || 'pending',
-        arrangementId: arr.id,
-        patientId: patientId || undefined,
+        previous_status: req.status,
+        new_status: 'confirmed',
+        note: 'Request approved and real-time account activation link issued.',
+        changed_by: profile?.id || null,
       });
-      onNotify(`Confirmed! Family Portal activation link & Agreement form prepared for ${req.patient_name}.`);
-    } else {
-      await authorizedFetch('/api/admin/notifications/dispatch', {
+
+      // Issue real-time single-use Family Portal activation link via SMS
+      const inviteRes = await authorizedFetch('/api/admin/service-requests/send-portal-invite', {
         method: 'POST',
         body: JSON.stringify({
-          event_name: 'booking_confirmed',
-          recipient_type: 'requester',
-          recipient_reference: req.id,
-          phone_number: req.requester_phone,
-          message_category: 'booking_confirmation',
-          message_content: `ELIS-McCORNIEL CONSULT LTD: Your healthcare request (${req.request_reference}) has been confirmed. Please sign in to your account for details.`,
-          idempotency_key: `booking_confirm_${req.id}`,
+          service_request_id: req.id,
+          patient_id: patientId,
         }),
       });
-      onNotify(
-        inviteJson.error || `Booking confirmed for ${req.patient_name}.`,
-        inviteJson.error ? 'err' : 'ok'
-      );
-    }
+      const inviteJson = await inviteRes.json().catch(() => ({}));
 
-    onRefresh();
-    if (patientId && !inviteRes.ok) {
-      onOpenConfirmAssign(arr.id, patientId);
+      if (inviteRes.ok && inviteJson.activation_link) {
+        const smsStatus = inviteJson.sms?.status || 'pending';
+        setIssuedInvite({
+          requestRef: req.request_reference,
+          patientName: req.patient_name,
+          phone: req.requester_phone,
+          link: inviteJson.activation_link,
+          smsStatus,
+          smsMessage: inviteJson.sms_message,
+          agreementWarning: inviteJson.agreement_warning || null,
+          arrangementId: arr.id,
+          patientId: patientId || undefined,
+        });
+        const statusNote =
+          smsStatus === 'awaiting_credentials'
+            ? ' (SMS gateway credentials needed — link copied below)'
+            : smsStatus === 'failed'
+            ? ' (SMS dispatch failed — you can resend or copy the link)'
+            : '';
+        onNotify(
+          `Approved! Activation link generated for ${req.requester_name}${statusNote}.`,
+          smsStatus === 'failed' ? 'err' : 'ok'
+        );
+      } else {
+        onNotify(
+          inviteJson.error ||
+            `Request approved, but the activation SMS link could not be generated. Click "Resend Activation SMS" to retry.`,
+          'err'
+        );
+      }
+
+      onRefresh();
+    } finally {
+      setConfirmingReqId(null);
     }
   };
 
@@ -657,17 +670,23 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onNotify(json.error || 'Unable to send Family Portal activation invite.', 'err');
+        onNotify(json.error || 'Unable to send account activation SMS.', 'err');
         return;
       }
+      const smsStatus = json.sms?.status || 'pending';
       setIssuedInvite({
         requestRef: req.request_reference,
         patientName: req.patient_name,
         phone: req.requester_phone,
         link: json.activation_link,
-        smsStatus: json.sms?.status || 'pending',
+        smsStatus,
+        smsMessage: json.sms_message,
+        agreementWarning: json.agreement_warning || null,
       });
-      onNotify(`Portal activation SMS issued for ${req.requester_name}.`);
+      onNotify(
+        `Activation link SMS re-issued for ${req.requester_name}.`,
+        smsStatus === 'failed' ? 'err' : 'ok'
+      );
       onRefresh();
     } finally {
       setInvitingReqId(null);
@@ -843,11 +862,14 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                 <>
                   <button
                     type="button"
+                    disabled={confirmingReqId === req.id}
                     onClick={() => void handleConfirmAndConvert(req)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#079D8B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#057D6E] disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" />
-                    Confirm &amp; Send Portal Invite
+                    {confirmingReqId === req.id
+                      ? 'Approving & Sending SMS...'
+                      : 'Approve & Send Activation SMS'}
                   </button>
                   <button
                     type="button"
@@ -903,7 +925,7 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-lg border border-[#079D8B] bg-white px-3 py-1.5 text-xs font-semibold text-[#079D8B] hover:bg-[#F2FBF9] disabled:opacity-50 cursor-pointer"
                         >
                           <Send className="h-3.5 w-3.5" />
-                          {invitingReqId === req.id ? 'Issuing Link...' : 'Send / Resend Portal SMS'}
+                          {invitingReqId === req.id ? 'Issuing Link...' : 'Resend Activation SMS'}
                         </button>
                       )}
                     </div>
@@ -1004,12 +1026,35 @@ export const ServiceRequestsModule: React.FC<ServiceRequestsModuleProps> = ({
             <p className="text-xs text-slate-600 leading-relaxed">
               SMS dispatch status for <strong>{issuedInvite.phone}</strong>:{' '}
               <span className="font-semibold text-[#092E69] capitalize">
-                {issuedInvite.smsStatus.replace('_', ' ')}
+                {issuedInvite.smsStatus.replace(/_/g, ' ')}
               </span>
-              . When the client opens this link, they will create their password and immediately see
-              the <strong>Client Registration &amp; Agreement (MOU)</strong> with mobile thumbprint
-              verification.
+              . When the client opens this secure, single-use link, they will immediately set their
+              password and activate their Family Portal account in real time.
             </p>
+            {issuedInvite.smsStatus === 'awaiting_credentials' && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+                <strong>SMS Gateway Setup Required:</strong> Configure{' '}
+                <span className="font-mono">SASUSYNC_API_KEY</span>,{' '}
+                <span className="font-mono">SASUSYNC_SENDER_ID</span>, and{' '}
+                <span className="font-mono">SASUSYNC_MODE=production</span> in your deployment
+                environment to deliver SMS messages automatically to clients.
+              </p>
+            )}
+            {issuedInvite.agreementWarning && (
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                {issuedInvite.agreementWarning}
+              </p>
+            )}
+            {issuedInvite.smsMessage && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  SMS Message Sent
+                </p>
+                <p className="text-[11px] leading-relaxed text-slate-700 break-words">
+                  {issuedInvite.smsMessage}
+                </p>
+              </div>
+            )}
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-[#F3F7FA] p-2.5">
               <input
                 type="text"

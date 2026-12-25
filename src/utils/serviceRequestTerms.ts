@@ -202,6 +202,29 @@ export function serviceRequiresTermsAndConditions(
   return typeof service === 'string' && service.trim().toLowerCase() === HOME_NURSING_SERVICE_NAME.toLowerCase();
 }
 
+export interface FamilyPortalActivationSmsInput {
+  requesterName: string;
+  requestReference: string;
+  activationLink: string;
+  validDays?: number;
+}
+
+export function buildFamilyPortalActivationSmsMessage(
+  input: FamilyPortalActivationSmsInput
+): string {
+  const cleanName = (input.requesterName || '').trim().replace(/\s+/g, ' ');
+  const firstName = cleanName ? cleanName.split(' ')[0] : '';
+  const greeting = firstName ? `Dear ${firstName},` : 'Hello,';
+  const ref = (input.requestReference || '').trim() || 'your care request';
+  const days =
+    typeof input.validDays === 'number' && Number.isFinite(input.validDays) && input.validDays > 0
+      ? Math.round(input.validDays)
+      : 7;
+  const link = input.activationLink.trim();
+
+  return `${greeting} your request (${ref}) with ELIS-McCORNIEL CONSULT LTD has been approved. Activate your account now to set your password and access your portal in real time (link valid ${days} days): ${link}`;
+}
+
 export function isShiftRequired(value: unknown): value is ShiftRequiredOption {
   return value === 'live_in_24h' || value === 'live_out_12h';
 }

@@ -281,8 +281,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({
             )}
             <p className="text-xs leading-relaxed text-slate-600">
               Please wait for admin approval. Once our management team approves your request, you
-              will receive an SMS containing a verification link requiring fingerprint confirmation
-              as proof—after which it will automatically be submitted to{' '}
+              will receive an SMS with a secure account activation link so you can set your
+              password and access your Family Portal in real time with{' '}
               <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
             </p>
             <button
@@ -318,8 +318,8 @@ export const ServiceRequestForm: React.FC<ServiceRequestFormProps> = ({
           only. Detailed clinical history and medical documents are collected securely after service
           confirmation through your authorised Family Portal. When approved by administration, you
           will receive an{' '}
-          <strong className="font-bold text-[#092E69]">SMS with a verification link</strong> as
-          proof that requires fingerprinting; it will automatically be submitted to{' '}
+          <strong className="font-bold text-[#092E69]">SMS with a secure account activation link</strong>{' '}
+          so you can set your password and access your account in real time with{' '}
           <strong className="font-bold text-[#092E69]">ELIS-McCORNIEL CONSULT LTD</strong>.
         </p>
       </div>
